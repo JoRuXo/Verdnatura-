@@ -7,6 +7,38 @@
   "enabledPlugins": {
     "estudio@alberto-plugins": true
   },
+  "permissions": {
+    "ask": [
+      "Bash(git commit *)",
+      "Bash(git push *)",
+      "Bash(supabase *)",
+      "Bash(npx supabase *)",
+      "Bash(vercel *)",
+      "Bash(npx vercel *)",
+      "PowerShell(git commit *)",
+      "PowerShell(git push *)",
+      "PowerShell(supabase *)",
+      "PowerShell(npx supabase *)",
+      "PowerShell(vercel *)",
+      "PowerShell(npx vercel *)",
+      "mcp__cc031a68-877e-4049-a718-586731f14a1a__apply_migration",
+      "mcp__cc031a68-877e-4049-a718-586731f14a1a__execute_sql",
+      "mcp__cc031a68-877e-4049-a718-586731f14a1a__deploy_edge_function",
+      "mcp__cc031a68-877e-4049-a718-586731f14a1a__create_branch",
+      "mcp__cc031a68-877e-4049-a718-586731f14a1a__merge_branch",
+      "mcp__cc031a68-877e-4049-a718-586731f14a1a__rebase_branch",
+      "mcp__cc031a68-877e-4049-a718-586731f14a1a__reset_branch",
+      "mcp__cc031a68-877e-4049-a718-586731f14a1a__delete_branch",
+      "mcp__cc031a68-877e-4049-a718-586731f14a1a__pause_project",
+      "mcp__cc031a68-877e-4049-a718-586731f14a1a__restore_project",
+      "mcp__960ba26e-28d4-4a4d-9a78-528251b7c9c6__create_deployment",
+      "mcp__960ba26e-28d4-4a4d-9a78-528251b7c9c6__request_promote",
+      "mcp__960ba26e-28d4-4a4d-9a78-528251b7c9c6__request_rollback",
+      "mcp__960ba26e-28d4-4a4d-9a78-528251b7c9c6__create_project_env",
+      "mcp__960ba26e-28d4-4a4d-9a78-528251b7c9c6__edit_project_env",
+      "mcp__960ba26e-28d4-4a4d-9a78-528251b7c9c6__update_project"
+    ]
+  },
   "hooks": {
     "PreToolUse": [
       {

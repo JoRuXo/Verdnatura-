@@ -1,0 +1,261 @@
+# Ficha del área: Limpieza de coches eléctricos
+
+Fuente de verdad del apartado «Limpieza». Plan aprobado por Alberto el 2026-12-08. Cualquier cambio de alcance se apunta aquí antes de tocar código.
+
+## 1. Objetivo
+Los martes, el empleado de limpieza limpia los coches eléctricos de la empresa y lo demuestra con fotos desde el móvil. El jefe revisa las fotos y aprueba o rechaza. Todo va dentro de la app actual y en la misma base de datos Supabase, sin avisos externos y sin coste añadido.
+
+**Para quién:** el empleado de limpieza (usa el móvil, solo ve Limpieza) y el jefe (rol `admin`, revisa desde el ordenador o el móvil).
+
+**Cómo se sabe que funciona:** cada martes hay una fila por coche activo; ninguna limpieza llega a «enviada» sin todos los puntos y fotos; el jefe puede sacar el informe mensual en Excel sin pedir nada a nadie.
+
+## 2. Decisiones de Alberto (cerradas)
+- Empleado: una sola persona, con un rol nuevo `limpieza`. Solo ve la sección Limpieza.
+- Jefe: cuenta con rol `admin`. Nunca aprueba una limpieza que haya hecho él.
+- Calendario: siempre los martes. No existe el estado «no procede».
+- Rechazo: la limpieza vuelve a estar pendiente de rehacer, con un comentario obligatorio.
+- Avisos: ninguno externo. Solo un contador dentro de la app.
+- Informe Excel mensual. Las fotos se borran a los 90 días.
+- IA: más adelante (ver `docs/PLANNING.md`). De momento, solo revisión humana.
+- 3D: los coches se modelan solo dentro de Limpieza, a partir de las fotos que trae Alberto.
+- Coches, checklist y fotos por punto se deciden al ver los coches: son **datos editables**, no código.
+- Ninguna cuenta (real ni de prueba) se crea sin permiso de Alberto.
+
+## 3. Fuera de alcance (esta versión)
+- Avisos por correo, push o mensajería: solo contador en la app.
+- Aprobación automática o con IA. *Propuesta, por confirmar con Alberto:* la IA, cuando llegue, solo avisará de foto dudosa y nunca aprobará.
+- Otros días distintos del martes, turnos o varios empleados con reparto de coches.
+- Deshacer una aprobación. *Propuesta, por confirmar con Alberto:* «aprobada» es definitiva.
+- Fotos en el informe Excel: el informe lleva datos, no imágenes.
+- El rol `equipo` no participa en Limpieza.
+
+## 4. Glosario
+| Término | Qué significa |
+|---|---|
+| Coche | Cada coche eléctrico que se limpia. Tabla `coches`. Se da de alta, se edita y se da de baja (no se borra). |
+| Punto de limpieza | Un elemento de la checklist («asientos», «cristales»...). Tabla `limpieza_puntos`. Puede ser común a todos los coches (`coche_id` vacío) o propio de uno. Si `pide_foto`, exige foto. |
+| Semana | El martes de la semana (lunes a domingo) en hora de Ámsterdam. Es la clave de cada limpieza: un coche, una semana. |
+| Limpieza | La tarea de un coche en una semana. Tabla `limpiezas`. |
+| Resultado | Lo hecho en un punto de una limpieza: marcado y, si hace falta, su foto. Tabla `limpieza_resultados`. |
+| Estado `pendiente` | Creada y sin enviar. |
+| Estado `enviada` | El empleado la marcó como limpia con todo completo. Espera revisión. |
+| Estado `aprobada` | El jefe la dio por buena. Definitiva (propuesta, por confirmar con Alberto). |
+| Estado `rechazada` | El jefe la devolvió con comentario. Se puede corregir y volver a enviar. |
+| «Retrasada» | No es un estado guardado: es una marca visual. Una limpieza `pendiente` o `rechazada` cuya semana ya ha pasado (hoy, en hora de Ámsterdam, es posterior a su martes). |
+
+## 5. Roles y permisos
+Los permisos reales están en la base de datos (RLS y triggers). La interfaz solo los refleja.
+
+| Acción | `admin` (jefe) | `limpieza` (empleado) | `equipo` |
+|---|---|---|---|
+| Ver stock, mapa, artículos, historial del almacén | Sí | No | Sí |
+| Ver la sección Limpieza | Sí | Sí (es lo único que ve) | No |
+| Ver coches, puntos y limpiezas | Sí | Sí | No |
+| Ver el historial de Limpieza (`limpieza_eventos`) | Sí | Sí | No |
+| Dar de alta, editar y dar de baja coches y puntos | Sí | No | No |
+| Crear o borrar limpiezas | No (solo `preparar_semana()`) | No (solo `preparar_semana()`) | No |
+| Marcar puntos y subir fotos | Sí, solo en las suyas y mientras esté pendiente o rechazada | Sí, solo en las suyas y mientras esté pendiente o rechazada | No |
+| Cambiar resultados o fotos de una limpieza enviada o aprobada | No | No | No |
+| Enviar («Marcar como limpio») | Sí, solo en las suyas y con todo completo | Sí, solo en las suyas y con todo completo | No |
+| Aprobar o rechazar | Sí, salvo las que limpió él | No | No |
+| Borrar fotos caducadas (bucket y `vaciar_fotos()`) | Sí | No | No |
+| Informe Excel de Limpieza | Sí | No | No |
+| Gestionar usuarios y asignar el rol `limpieza` | Sí (tras publicar la fase 3) | No | No |
+
+«Suya» significa `limpiado_por` vacío o igual a quien hace la petición (`limpiado_por IS NULL OR limpiado_por = auth.uid()`).
+
+Si hay un solo `admin` y es él quien limpia, su limpieza se queda en `enviada` hasta que otro `admin` la revise. Es lo esperado: nadie se aprueba a sí mismo.
+
+## 6. Modelo de datos (resumen)
+Detalle en la migración de la fase 2. Una sola migración nueva; las aplicadas no se tocan.
+
+- **Roles:** `perfiles.rol` admite `limpieza`. `es_usuario()` pasa a ser «activo y rol `admin` o `equipo`» (así `limpieza` queda fuera del almacén sin tocar políticas). Nueva `en_limpieza()`: activo y rol `admin` o `limpieza`. Nueva política «Ver mi perfil» (`id = auth.uid()`).
+- **`coches`:** id, nombre, alias o matrícula, notas, orden, activo.
+- **`limpieza_puntos`:** id, coche_id (vacío = común), nombre, pide_foto, orden, activo.
+- **`limpiezas`:** id, coche_id, semana (`date`, siempre martes), estado, limpiado_por, limpiado_en, revisado_por, revisado_en, comentario. Único por (coche_id, semana). Ningún rol inserta ni borra desde la app: solo `preparar_semana()`. `limpiado_por`, `limpiado_en`, `revisado_por` y `revisado_en` los pone la base de datos.
+- **`limpieza_resultados`:** limpieza_id, punto_id, hecho, ruta_foto. Clave (limpieza_id, punto_id). La base de datos rechaza cualquier cambio (alta, edición o borrado, de cualquier rol, `admin` incluido) si la limpieza está `enviada` o `aprobada`.
+- **Reglas en un trigger `BEFORE UPDATE` de `limpiezas`:** envío solo desde pendiente o rechazada, solo en las suyas y con todo completo; revisión solo desde enviada, nunca por quien limpió; rechazo con comentario.
+- **`preparar_semana()`:** `SECURITY DEFINER`, comprueba `en_limpieza()` dentro y no tiene `EXECUTE` para `anon`. Crea las filas del martes de la semana para los coches activos, sin duplicar. pg_cron los martes y, de respaldo, al abrir la sección.
+- **Bucket privado `fotos-limpieza`:** 10 MB, jpeg y webp. Fotos con enlace firmado, como `fotos-articulos`. Sin política de `UPDATE`: una foto no se sobrescribe, se sube otra.
+- **`fotos_caducadas()`:** rutas de fotos cuyo `limpiado_en` tiene más de 90 días, solo de limpiezas `aprobada` o `rechazada`. Las `enviada` sin revisar se conservan. Solo para `admin`.
+- **`vaciar_fotos(rutas)`:** `SECURITY DEFINER`, solo para `admin`. Vacía `ruta_foto` de esas rutas después de que la app las borre del bucket. Es la única vía para tocar resultados de una limpieza cerrada.
+- **Historial: tabla propia `limpieza_eventos`:** id, limpieza_id, coche_nombre, semana, accion (`enviada`, `aprobada`, `rechazada`), autor (con `autor_peticion()`), comentario, fecha. La escribe solo un trigger `SECURITY DEFINER`; se lee con `en_limpieza()`. La tabla `historial` y su política no se tocan, así el rol `equipo` no ve nada de Limpieza. El nombre de quien limpió y de quien revisó sale de `limpieza_eventos.autor`, y así el empleado también lo ve.
+- **Tiempo real:** `limpiezas` y `limpieza_resultados`.
+- **Copia nocturna:** `hacer_copia()` conserva sus claves actuales y añade `coches`, `limpieza_puntos`, `limpiezas`, `limpieza_resultados` y `limpieza_eventos` (sin las fotos).
+
+## 7. Flujo
+1. Martes (o al abrir la sección): `preparar_semana()` crea una limpieza `pendiente` por coche activo.
+2. El empleado entra con su cuenta y cae directamente en Limpieza > «Esta semana».
+3. Abre un coche, marca cada punto y hace la foto donde se pide. Las fotos se comprimen en el móvil antes de subir.
+4. Con todo completo se activa «Marcar como limpio» y la limpieza pasa a `enviada`.
+5. El jefe ve el contador de pendientes de revisar, abre la cola, mira las fotos grandes y aprueba, o rechaza con comentario. Si la limpió él mismo, la tiene que revisar otro `admin`.
+6. Si se rechaza, el empleado ve el comentario, corrige y vuelve a enviar.
+7. Cada mes, el jefe saca el Excel. A los 90 días las fotos se borran; los datos se quedan.
+
+## 8. Datos editables, no bloqueantes
+Se deciden al ver los coches. Ninguno bloquea las fases 2 a 6: se cargan desde la pantalla de Gestión (fase 5) o, antes, con datos de ejemplo inventados.
+
+| Dato | Dónde vive | Quién lo decide |
+|---|---|---|
+| Número y nombres de los coches | Tabla `coches` | Alberto, al ver los coches |
+| Puntos de la checklist (comunes y por coche) | Tabla `limpieza_puntos` | Alberto |
+| Qué puntos piden foto | `limpieza_puntos.pide_foto` | Alberto |
+| Modelo 3D de cada coche | `src/limpieza/coche3d.ts` (solo geometría) | Fase 7, a partir de fotos que se guardan en `privado/` |
+
+## 9. Criterios de aceptación por fase
+Todas las fases cierran igual: `npm test`, `npm run lint` y `npm run build` en verde, `revisor` sin bloqueos, commit en `main` y sin push hasta que Alberto lo confirme. Lo que cueste dinero, despliegue o toque el proyecto real de Supabase se confirma antes.
+
+### Fase 2. Base de datos
+- [ ] Existe una única migración nueva `supabase/migrations/<AAAAMMDD>000000_limpieza.sql`, posterior a las aplicadas, y ninguna migración anterior cambia.
+- [ ] `perfiles.rol` admite `admin`, `equipo` y `limpieza`, y rechaza cualquier otro valor.
+- [ ] Dado un usuario con rol `limpieza`, cuando consulta `articulos`, `existencias`, `elementos_mapa`, `historial` o el bucket `fotos-articulos`, entonces no obtiene filas ni puede escribir.
+- [ ] Dado un usuario con rol `limpieza`, cuando consulta `perfiles`, entonces solo ve su propio perfil.
+- [ ] Dado un usuario con rol `equipo`, cuando consulta `coches`, `limpieza_puntos`, `limpiezas`, `limpieza_resultados`, `limpieza_eventos` o `fotos-limpieza`, entonces no obtiene filas.
+- [ ] Dado un usuario con rol `equipo`, cuando consulta `historial` o `limpieza_eventos`, entonces no obtiene filas de Limpieza.
+- [ ] La tabla `limpiezas` rechaza una semana que no sea martes y un segundo registro del mismo coche en la misma semana.
+- [ ] Ningún rol puede insertar ni borrar en `limpiezas` desde la app; solo `preparar_semana()` crea filas.
+- [ ] Dada una limpieza `pendiente` con algún punto activo sin marcar o sin la foto obligatoria, cuando se intenta pasar a `enviada`, entonces la base de datos lo rechaza con un mensaje claro.
+- [ ] Dada una limpieza completa, cuando el empleado la envía, entonces pasa a `enviada` y `limpiado_por` y `limpiado_en` los pone la base de datos, no el cliente.
+- [ ] Al aprobar o rechazar, `revisado_por` y `revisado_en` los pone la base de datos, no el cliente.
+- [ ] El rol `limpieza` no puede pasar una limpieza a `aprobada` ni a `rechazada`, ni tocar las que no son suyas («suya» = `limpiado_por IS NULL OR limpiado_por = auth.uid()`).
+- [ ] Dada una limpieza `enviada` o `aprobada`, cuando cualquier rol (`admin` incluido) intenta insertar, cambiar o borrar en `limpieza_resultados`, entonces la base de datos lo rechaza.
+- [ ] Dado un jefe que limpió una limpieza, cuando intenta aprobarla o rechazarla, entonces la base de datos lo rechaza.
+- [ ] Rechazar sin comentario falla. Rechazar con comentario deja la limpieza `rechazada` y el empleado puede volver a enviarla.
+- [ ] Una limpieza `aprobada` no cambia de estado.
+- [ ] `preparar_semana()` es `SECURITY DEFINER`, comprueba `en_limpieza()` dentro y `anon` no puede ejecutarla.
+- [ ] Llamar a `preparar_semana()` dos veces seguidas no duplica filas, y solo crea filas para coches activos. La semana se calcula en hora de Ámsterdam.
+- [ ] Hay un trabajo de pg_cron programado para los martes que llama a `preparar_semana()`.
+- [ ] `limpieza_eventos` guarda una fila al enviar, aprobar y rechazar (con el comentario y el autor de `autor_peticion()`). Solo la escribe el trigger; ningún rol inserta, cambia ni borra desde la app. Se lee con `en_limpieza()`.
+- [ ] La tabla `historial`, su CHECK y su política quedan como están.
+- [ ] El bucket `fotos-limpieza` es privado, admite hasta 10 MB y solo jpeg y webp. Lee `en_limpieza()`, sube `limpieza` o `admin`, borra solo `admin` y no tiene política de `UPDATE`.
+- [ ] `fotos_caducadas()` solo responde al `admin` y devuelve solo rutas de limpiezas `aprobada` o `rechazada` cuyo `limpiado_en` tiene más de 90 días. Las `enviada` sin revisar no salen.
+- [ ] `vaciar_fotos(rutas)` es `SECURITY DEFINER`, solo responde al `admin` y solo vacía `ruta_foto` de las rutas que devolvería `fotos_caducadas()`.
+- [ ] `limpiezas` y `limpieza_resultados` están en la publicación de tiempo real.
+- [ ] La copia nocturna (`hacer_copia()`) conserva todas sus claves actuales y añade `coches`, `limpieza_puntos`, `limpiezas`, `limpieza_resultados` y `limpieza_eventos` (sin las fotos).
+- [ ] `supabase/functions/usuarios` admite el rol `limpieza`. El despliegue se hace solo con confirmación.
+- [ ] `src/integrations/supabase/types.ts` recoge las tablas y funciones nuevas, y `npm run build` compila.
+- [ ] Pruebas SQL de RLS dentro de una transacción con `ROLLBACK`, simulando cada rol, con los casos de arriba. Se ejecutan contra el proyecto real solo con confirmación.
+- [ ] Tras aplicar la migración (con confirmación), `get_advisors` no muestra ningún ERROR ni WARN de seguridad nuevo.
+
+Nota: no se crea ninguna cuenta con el rol `limpieza` ni se asigna ese rol a nadie hasta que la fase 3 esté publicada. Antes, la app no sabría qué mostrarle.
+
+### Fase 3. Acceso y navegación
+- [ ] `Rol` es `"admin" | "equipo" | "limpieza"` y la pantalla Usuarios permite asignar `limpieza`, con su texto explicativo.
+- [ ] Editar el nombre de un usuario con rol `limpieza` conserva su rol.
+- [ ] `FUNCIONES.limpieza` enciende o apaga el apartado. Apagado, no aparece en ningún menú y `/limpieza` redirige al inicio.
+- [ ] Con el interruptor apagado, el rol `limpieza` ve «Limpieza no está disponible» con un botón Salir, sin bucle de redirecciones.
+- [ ] Dado un usuario `limpieza`, cuando entra, entonces cae en `/limpieza`; cualquier otra ruta le redirige ahí; el menú solo muestra tema, instalar y salir.
+- [ ] Dado un `admin`, entonces ve «Limpieza» en la barra de escritorio y en la navegación móvil, sin perder ningún apartado actual.
+- [ ] Dado un usuario `equipo`, entonces no ve «Limpieza» y `/limpieza` le redirige al inicio.
+- [ ] La ruta de Limpieza se carga de forma perezosa: el código de Limpieza no entra en el trozo inicial del almacén.
+
+### Fase 4. Flujo del empleado (móvil primero)
+- [ ] Código en `src/limpieza/`: `modelo.ts` (filas, estados, reglas puras), `useLimpieza.ts`, `fotos.ts` y las pantallas. `modelo.ts` tiene tests de: cálculo del martes de la semana, «retrasada», y cuándo se puede enviar.
+- [ ] «Esta semana» muestra los coches del martes en curso y las limpiezas retrasadas de semanas anteriores, cada una con su estado; las rechazadas muestran el comentario.
+- [ ] Estados vacío, de carga y de error con texto claro (por ejemplo, sin coches dados de alta).
+- [ ] La ficha del coche muestra sus puntos (comunes y propios, en orden). Los que piden foto abren la cámara trasera en el móvil (`capture="environment"`) y comprimen antes de subir.
+- [ ] «Marcar como limpio» está desactivado hasta que todo está completo, y explica qué falta.
+- [ ] Si la base de datos rechaza el envío, se muestra su motivo y no se pierde lo hecho.
+- [ ] Una limpieza enviada o aprobada se ve en solo lectura.
+- [ ] Recorrido completo con `estudio:prueba-navegador` en 375 px y en escritorio, con modo oscuro, sin errores en consola.
+- [ ] Accesibilidad: objetivos táctiles de al menos 44 px, foco visible, nombres accesibles en botones de foto y casillas, contraste AA, errores anunciados con `aria-live`, respeto de las zonas seguras del móvil, y diálogos que se cierran con Escape y devuelven el foco al elemento que los abrió.
+- [ ] Si el empleado sale de la ficha con cambios sin guardar, se le avisa antes.
+
+### Fase 5. Revisión del jefe, historial y gestión
+- [ ] Cola de revisión con las limpiezas `enviada`, de la más antigua a la más reciente, con fotos a tamaño grande.
+- [ ] Aprobar y Rechazar funcionan; Rechazar no se puede confirmar sin comentario.
+- [ ] Si la limpió el propio jefe, los botones aparecen desactivados con una explicación.
+- [ ] El contador de pendientes de revisar aparece en la barra solo para `admin` y se actualiza en tiempo real.
+- [ ] Historial de Limpieza filtrable por coche y por semana (o mes), con estado, quién limpió, quién revisó y comentario. Los nombres salen de `limpieza_eventos.autor`, así el empleado también los ve.
+- [ ] Gestión (solo `admin`): alta, edición, orden y baja de coches y de puntos, incluido si piden foto. Dar de baja no borra el historial.
+- [ ] Con esta pantalla se cargan los coches y puntos reales sin tocar código.
+
+### Fase 6. Informe y mantenimiento
+- [ ] Las ayudas de estilo de `src/exportar/excel.ts` pasan a `src/exportar/estiloExcel.ts` con título y subtítulo como parámetros, y los tests actuales de exportar siguen en verde.
+- [ ] `crearExcelLimpieza(mes)` genera las hojas Resumen y Detalle (coche, martes, estado, quién limpió, quién revisó, comentario), con test.
+- [ ] Botón del informe en Limpieza, solo para `admin`.
+- [ ] Cuando el jefe abre Limpieza, la app pide `fotos_caducadas()`, borra esas fotos del bucket y después llama a `vaciar_fotos(rutas)`. Un fallo no impide usar la sección. Las limpiezas `enviada` sin revisar conservan sus fotos. Hay prueba de esa lógica.
+- [ ] Una limpieza con fotos ya borradas se sigue viendo, con el aviso «Foto borrada a los 90 días».
+
+### Fase 7. Coches en 3D (cuando lleguen las fotos)
+- [ ] `src/limpieza/coche3d.ts`: modelo procedural con el estilo de `src/nave/armario.ts` (funciones puras y test), con ruedas.
+- [ ] Visor ligero y perezoso en la ficha del coche, con los puntos de la checklist marcados sobre el modelo.
+- [ ] Medido con `estudio:medir-rendimiento`: three.js no se carga en la lista de coches, solo al abrir el visor.
+- [ ] Las fotos reales de los coches están en `privado/`; en el repositorio solo entra la geometría.
+
+## 10. Reparto del estudio por fase
+Normas: diseño antes que ingeniería; como máximo 5 agentes a la vez; nunca dos en los mismos archivos; `revisor` cierra cada fase. El diseño de las fases 3 a 5 se puede adelantar durante la fase 2 porque no toca código.
+
+### Fase 2. Base de datos
+| Paso | Agente | Tarea | Archivos o sección | Depende de | En paralelo con |
+|---|---|---|---|---|---|
+| 2.1 | `arquitecto-frontend` | Escribir la migración completa según la sección 6 y los criterios de la fase 2 | `supabase/migrations/<AAAAMMDD>000000_limpieza.sql` | Fase 1 | 2.2, 2.3, D.1 |
+| 2.2 | `ingeniero-frontend` | Añadir `limpieza` a `ROLES` de la función (sin desplegar) | `supabase/functions/usuarios/index.ts` | Fase 1 | 2.1, 2.3, D.1 |
+| 2.3 | `ingeniero-qa` | Pruebas SQL de RLS y reglas con `ROLLBACK`, un caso por criterio | `supabase/pruebas/limpieza_rls.sql` | Fase 1 (contrato de la sección 6) | 2.1, 2.2, D.1 |
+| 2.4 | `ingeniero-frontend` | Tipos de las tablas y funciones nuevas | `src/integrations/supabase/types.ts` | 2.1 | 2.5 |
+| 2.5 | `auditor-seguridad` | Auditar RLS, triggers, `SECURITY DEFINER`, bucket y el cambio de `es_usuario()` (solo lee) | migración, pruebas | 2.1, 2.3 | 2.4 |
+| 2.6 | director | Con confirmación de Alberto: aplicar migración, ejecutar pruebas, `get_advisors`, desplegar la función | Supabase | 2.4, 2.5 | ninguno |
+| 2.7 | `revisor` | Revisión final de la fase | todo el cambio | 2.6 | ninguno |
+
+### Diseño adelantado (durante la fase 2)
+| Paso | Agente | Tarea | Archivos o sección | Depende de | En paralelo con |
+|---|---|---|---|---|---|
+| D.1 | `disenador-ux` | Flujos y pantallas de fases 3 a 5: navegación del rol `limpieza`, encaje de Limpieza en la rejilla móvil de 5, Esta semana, ficha del coche, cola de revisión, gestión; estados vacío, carga y error | `docs/limpieza/DISENO.md` | Fase 1 | 2.1, 2.2, 2.3 |
+| D.2 | `redactor-ux` | Textos de botones, estados, errores de la base de datos traducidos y confirmaciones | `docs/limpieza/TEXTOS.md` | D.1 | 2.4, 2.5 |
+| D.3 | `disenador-ui` | Distintivos de estado (incluida «retrasada»), contador y foto grande, con los tokens actuales y modo oscuro | `docs/limpieza/DISENO.md` (sección propia, tras D.1) | D.1 | D.2 |
+
+### Fase 3. Acceso y navegación
+| Paso | Agente | Tarea | Archivos o sección | Depende de | En paralelo con |
+|---|---|---|---|---|---|
+| 3.1 | `arquitecto-frontend` | Rutas perezosas `/limpieza/*`, `Puerta` por rol y `FUNCIONES.limpieza` | `src/App.tsx`, `src/funciones.ts` | Fase 2, D.1 | 3.2 |
+| 3.2 | `ingeniero-frontend` | `Rol`, `aPerfil`, textos de `ROLES` y selector de rol | `src/auth/sesion.tsx`, `src/usuarios/useUsuarios.ts`, `src/pages/Usuarios.tsx` | Fase 2 | 3.1 |
+| 3.3 | `ingeniero-frontend` | Limpieza en la barra y el menú según D.1 | `src/components/BarraSuperior.tsx`, `src/components/MenuGeneral.tsx` | 3.1, 3.2 | ninguno |
+| 3.4 | `revisor` | Revisión de la fase | todo el cambio | 3.3 | ninguno |
+
+### Fase 4. Flujo del empleado
+| Paso | Agente | Tarea | Archivos o sección | Depende de | En paralelo con |
+|---|---|---|---|---|---|
+| 4.1 | `ingeniero-frontend` | `modelo.ts` con tests, `useLimpieza.ts`, `fotos.ts` | `src/limpieza/modelo.ts`, `modelo.test.ts`, `useLimpieza.ts`, `fotos.ts` | Fase 3, D.1-D.3 | ninguno |
+| 4.2 | `ingeniero-frontend` | Pantallas Esta semana y ficha del coche | `src/limpieza/pantallas/` | 4.1 | ninguno |
+| 4.3 | `especialista-accesibilidad` | Auditar y corregir accesibilidad de las pantallas | `src/limpieza/pantallas/` (tras 4.2) | 4.2 | 4.4 (solo lee) |
+| 4.4 | `ingeniero-qa` | Recorrido con `estudio:prueba-navegador` en 375 px y escritorio, modo oscuro | sin archivos | 4.2 | 4.3 |
+| 4.5 | `revisor` | Revisión de la fase | todo el cambio | 4.3, 4.4 | ninguno |
+
+### Fase 5. Revisión del jefe, historial y gestión
+| Paso | Agente | Tarea | Archivos o sección | Depende de | En paralelo con |
+|---|---|---|---|---|---|
+| 5.1 | `ingeniero-frontend` | Cola de revisión y contador | `src/limpieza/pantallas/Revision*.tsx`, `src/components/BarraSuperior.tsx` | Fase 4 | 5.2 |
+| 5.2 | `ingeniero-frontend` (segunda instancia) | Gestión de coches y puntos | `src/limpieza/pantallas/Gestion*.tsx` | Fase 4 | 5.1 |
+| 5.3 | `ingeniero-frontend` | Historial de Limpieza con filtros | `src/limpieza/pantallas/Historial*.tsx` | 5.1 | ninguno |
+| 5.4 | `disenador-ui` | Acabado visual de las tres pantallas | las de 5.1 a 5.3, tras ellas | 5.3 | ninguno |
+| 5.5 | `ingeniero-qa` + `revisor` | Recorrido del jefe en escritorio y móvil; revisión | sin archivos | 5.4 | ninguno |
+
+### Fase 6. Informe y mantenimiento
+| Paso | Agente | Tarea | Archivos o sección | Depende de | En paralelo con |
+|---|---|---|---|---|---|
+| 6.1 | `ingeniero-frontend` | Sacar estilos a `estiloExcel.ts` sin romper tests | `src/exportar/excel.ts`, `src/exportar/estiloExcel.ts` | Fase 5 | 6.3 |
+| 6.2 | `ingeniero-frontend` | `crearExcelLimpieza(mes)` y botón | `src/limpieza/excel.ts`, pantalla de Limpieza | 6.1 | ninguno |
+| 6.3 | `ingeniero-qa` | Lógica y prueba del borrado de fotos de 90 días | `src/limpieza/caducidad.ts` y su test | Fase 5 | 6.1 |
+| 6.4 | `revisor` | Revisión de la fase | todo el cambio | 6.2, 6.3 | ninguno |
+
+### Fase 7. Coches en 3D
+| Paso | Agente | Tarea | Archivos o sección | Depende de | En paralelo con |
+|---|---|---|---|---|---|
+| 7.1 | `director-arte` | Proporciones, colores y puntos de referencia a partir de las fotos de `privado/`, sin sacarlas | `docs/limpieza/COCHE3D.md` | Fotos de Alberto | ninguno |
+| 7.2 | `ingeniero-frontend` | `coche3d.ts` con test y visor perezoso | `src/limpieza/coche3d.ts`, `coche3d.test.ts`, visor | 7.1 | ninguno |
+| 7.3 | `ingeniero-rendimiento-web` | Medir con `estudio:medir-rendimiento` y ajustar la carga | sin archivos o el visor tras 7.2 | 7.2 | ninguno |
+| 7.4 | `revisor` | Revisión de la fase | todo el cambio | 7.3 | ninguno |
+
+## 11. Equipo del dominio (propuesta, pendiente de aprobación de Alberto)
+No está creado. Solo se crea si Alberto da el visto bueno.
+
+**Agentes locales en `.claude/agents/`**
+- `datos-supabase`: dueño de `supabase/migrations/`, `supabase/functions/` y `src/integrations/supabase/types.ts`. Escribe migraciones nuevas con los patrones de la casa: RLS con `es_usuario()`, `es_admin()` y `en_limpieza()`, historial por trigger `SECURITY DEFINER` y buckets privados. Nunca edita migraciones aplicadas ni aplica o despliega sin confirmación. Si se aprueba, se queda el paso 2.1 en lugar de `arquitecto-frontend`.
+- `limpieza`: dueño de `src/limpieza/` y de esta ficha. Conoce las reglas del área (estados, martes, 90 días, nadie se aprueba a sí mismo), comprueba cada fase contra sus criterios y mantiene la ficha al día.
+
+**Skill `verdnatura-base` (`.claude/skills/verdnatura-base/SKILL.md`)**, que cargan esos agentes y el estudio:
+- Contexto de la app sin datos confidenciales y la norma de privacidad: `privado/`, datos inventados, nada a servicios externos.
+- Vocabulario del almacén y de Limpieza.
+- Roles y funciones de RLS, con la trampa de que `es_usuario()` no incluye `limpieza` tras la fase 2.
+- Patrones que se reutilizan: `comprimirImagen`, `firmarFotos` y `urlFoto`, `useQuery` con `deFila`, `RELEER` en tiempo real, historial por triggers, estilos de Excel y piezas 3D procedurales.
+- Nombres de las migraciones y lista de cierre de fase: test, lint, build, `revisor`, commit sin push y memoria.

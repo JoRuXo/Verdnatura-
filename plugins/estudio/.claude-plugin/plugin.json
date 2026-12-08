@@ -1,0 +1,7 @@
+{
+  "name": "estudio",
+  "version": "0.1.0",
+  "description": "Estudio de desarrollo: 15 agentes (producto, diseño UX/UI/motion, arte, textos, frontend, rendimiento, móvil y PWA, accesibilidad, QA, seguridad, despliegue y analítica) con método común, skills de medición y comandos de auditoría y encargo.",
+  "author": { "name": "Alberto" },
+  "keywords": ["frontend", "diseño", "ux", "rendimiento", "accesibilidad", "pwa", "qa", "agentes"]
+}

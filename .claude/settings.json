@@ -1,0 +1,24 @@
+{
+  "extraKnownMarketplaces": {
+    "alberto-plugins": {
+      "source": { "source": "directory", "path": "." }
+    }
+  },
+  "enabledPlugins": {
+    "estudio@alberto-plugins": true
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guardia-privacidad.mjs\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

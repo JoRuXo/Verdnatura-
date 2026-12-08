@@ -1,0 +1,12 @@
+{
+  "name": "alberto-plugins",
+  "description": "Plugins de Claude Code de Alberto",
+  "owner": { "name": "Alberto" },
+  "plugins": [
+    {
+      "name": "estudio",
+      "source": "./plugins/estudio",
+      "description": "Estudio de desarrollo de apps web: 15 agentes especialistas, método común, skills y comandos de auditoría y encargo."
+    }
+  ]
+}

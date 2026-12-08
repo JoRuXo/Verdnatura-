@@ -1,0 +1,3 @@
+#!/bin/sh
+# Guardia de privacidad antes de subir a GitHub.
+echo '{"tool_input":{"command":"git push"}}' | node "$(git rev-parse --show-toplevel)/.claude/hooks/guardia-privacidad.mjs"

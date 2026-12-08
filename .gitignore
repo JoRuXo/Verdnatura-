@@ -29,7 +29,11 @@ dist-ssr
 !.env.example
 
 # Configuración local de Claude Code
-.claude/
+.claude/settings.local.json
+.claude/launch.json
 
 # Imágenes exportadas del modelo 3D
 capturas/
+
+# Documentos reales de la empresa (nunca se suben)
+privado/

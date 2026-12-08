@@ -1,0 +1,3 @@
+#!/bin/sh
+# Guardia de privacidad: la misma comprobación que el hook de Claude Code, para cualquier commit.
+echo '{"tool_input":{"command":"git commit"}}' | node "$(git rev-parse --show-toplevel)/.claude/hooks/guardia-privacidad.mjs"

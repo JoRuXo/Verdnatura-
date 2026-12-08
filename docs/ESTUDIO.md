@@ -42,8 +42,11 @@ Lo leen los 15 agentes del plugin `estudio` antes de tocar nada. Mantenlo corto 
 | Zona | Agente |
 |---|---|
 | Revisión antes de subir | `revisor` |
+| Base de datos: `supabase/migrations/` (solo nuevas), `supabase/functions/`, `supabase/pruebas/`, `src/integrations/supabase/types.ts` | `datos-supabase` |
+| Limpieza: `src/limpieza/` y `docs/limpieza/FICHA.md` | `limpieza` |
 
 ## Skills del proyecto que usa el estudio
+- `verdnatura-base`: contexto, privacidad, roles y RLS, patrones que se reutilizan y cierre de fase. Cárgala antes de tocar nada del proyecto.
 - `web-design-guidelines` y `vercel-react-best-practices` (la app es React).
 
 ## Normas del proyecto que afectan al estudio

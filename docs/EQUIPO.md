@@ -11,7 +11,14 @@ La sesión principal de Claude Code dirige a los agentes: reparte, cruza los inf
 
 # Equipo del dominio (`.claude/agents/`)
 
-Todavía sin crear. Cuando se defina el trabajo de Limpieza (y otras áreas de Verdnatura) se propondrá un equipo con su skill base `verdnatura-base` y una ficha por área en `docs/<area>/`.
+Creado el 2026-12-08 con el visto bueno de Alberto. Los agentes del dominio precargan la skill base `verdnatura-base` y el estudio la carga según `docs/ESTUDIO.md` (`.claude/skills/verdnatura-base/`); cada área tiene su ficha en `docs/<area>/`.
+
+| Agente | Dueño de | Qué hace |
+|---|---|---|
+| `datos-supabase` | `supabase/migrations/` (solo nuevas), `supabase/functions/`, `supabase/pruebas/`, `src/integrations/supabase/types.ts` | Migraciones, RLS, triggers, buckets y tipos. No aplica ni despliega: lo deja listo para confirmar. |
+| `limpieza` | `src/limpieza/`, `docs/limpieza/FICHA.md` | Pantallas y lógica de Limpieza; comprueba cada fase contra `docs/limpieza/FICHA.md` y la mantiene al día. |
+
+Los agentes del estudio ceden a estos dueños lo que caiga en su zona, salvo los pasos que la ficha del área marque como cedidos. Más adelante puede haber un agente `almacen` para `src/nave/` y `src/articulos/`.
 
 # Cierre de cada fase
 `revisor` revisa todo el cambio antes de subir; la guardia de privacidad bloquea los commits con datos que no deben ir.

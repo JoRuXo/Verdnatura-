@@ -189,10 +189,10 @@ Normas: diseño antes que ingeniería; como máximo 5 agentes a la vez; nunca do
 ### Fase 2. Base de datos
 | Paso | Agente | Tarea | Archivos o sección | Depende de | En paralelo con |
 |---|---|---|---|---|---|
-| 2.1 | `arquitecto-frontend` | Escribir la migración completa según la sección 6 y los criterios de la fase 2 | `supabase/migrations/<AAAAMMDD>000000_limpieza.sql` | Fase 1 | 2.2, 2.3, D.1 |
-| 2.2 | `ingeniero-frontend` | Añadir `limpieza` a `ROLES` de la función (sin desplegar) | `supabase/functions/usuarios/index.ts` | Fase 1 | 2.1, 2.3, D.1 |
-| 2.3 | `ingeniero-qa` | Pruebas SQL de RLS y reglas con `ROLLBACK`, un caso por criterio | `supabase/pruebas/limpieza_rls.sql` | Fase 1 (contrato de la sección 6) | 2.1, 2.2, D.1 |
-| 2.4 | `ingeniero-frontend` | Tipos de las tablas y funciones nuevas | `src/integrations/supabase/types.ts` | 2.1 | 2.5 |
+| 2.1 | `datos-supabase` | Escribir la migración completa según la sección 6 y los criterios de la fase 2 | `supabase/migrations/<AAAAMMDD>000000_limpieza.sql` | Fase 1 | 2.3, D.1 |
+| 2.2 | `datos-supabase` | Añadir `limpieza` a `ROLES` de la función (sin desplegar) | `supabase/functions/usuarios/index.ts` | 2.1 | 2.3, D.1 |
+| 2.3 | `ingeniero-qa` (cedido por `datos-supabase` para que las pruebas sean independientes) | Pruebas SQL de RLS y reglas con `ROLLBACK`, un caso por criterio | `supabase/pruebas/limpieza_rls.sql` | Fase 1 (contrato de la sección 6) | 2.1, 2.2, D.1 |
+| 2.4 | `datos-supabase` | Tipos de las tablas y funciones nuevas | `src/integrations/supabase/types.ts` | 2.1 | 2.5 |
 | 2.5 | `auditor-seguridad` | Auditar RLS, triggers, `SECURITY DEFINER`, bucket y el cambio de `es_usuario()` (solo lee) | migración, pruebas | 2.1, 2.3 | 2.4 |
 | 2.6 | director | Con confirmación de Alberto: aplicar migración, ejecutar pruebas, `get_advisors`, desplegar la función | Supabase | 2.4, 2.5 | ninguno |
 | 2.7 | `revisor` | Revisión final de la fase | todo el cambio | 2.6 | ninguno |
@@ -215,45 +215,45 @@ Normas: diseño antes que ingeniería; como máximo 5 agentes a la vez; nunca do
 ### Fase 4. Flujo del empleado
 | Paso | Agente | Tarea | Archivos o sección | Depende de | En paralelo con |
 |---|---|---|---|---|---|
-| 4.1 | `ingeniero-frontend` | `modelo.ts` con tests, `useLimpieza.ts`, `fotos.ts` | `src/limpieza/modelo.ts`, `modelo.test.ts`, `useLimpieza.ts`, `fotos.ts` | Fase 3, D.1-D.3 | ninguno |
-| 4.2 | `ingeniero-frontend` | Pantallas Esta semana y ficha del coche | `src/limpieza/pantallas/` | 4.1 | ninguno |
-| 4.3 | `especialista-accesibilidad` | Auditar y corregir accesibilidad de las pantallas | `src/limpieza/pantallas/` (tras 4.2) | 4.2 | 4.4 (solo lee) |
+| 4.1 | `limpieza` | `modelo.ts` con tests, `useLimpieza.ts`, `fotos.ts` | `src/limpieza/modelo.ts`, `modelo.test.ts`, `useLimpieza.ts`, `fotos.ts` | Fase 3, D.1-D.3 | ninguno |
+| 4.2 | `limpieza` | Pantallas Esta semana y ficha del coche | `src/limpieza/pantallas/` | 4.1 | ninguno |
+| 4.3 | `especialista-accesibilidad` (cedido por `limpieza`) | Auditar y corregir accesibilidad de las pantallas | `src/limpieza/pantallas/` (tras 4.2) | 4.2 | 4.4 (solo lee) |
 | 4.4 | `ingeniero-qa` | Recorrido con `estudio:prueba-navegador` en 375 px y escritorio, modo oscuro | sin archivos | 4.2 | 4.3 |
 | 4.5 | `revisor` | Revisión de la fase | todo el cambio | 4.3, 4.4 | ninguno |
 
 ### Fase 5. Revisión del jefe, historial y gestión
 | Paso | Agente | Tarea | Archivos o sección | Depende de | En paralelo con |
 |---|---|---|---|---|---|
-| 5.1 | `ingeniero-frontend` | Cola de revisión y contador | `src/limpieza/pantallas/Revision*.tsx`, `src/components/BarraSuperior.tsx` | Fase 4 | 5.2 |
-| 5.2 | `ingeniero-frontend` (segunda instancia) | Gestión de coches y puntos | `src/limpieza/pantallas/Gestion*.tsx` | Fase 4 | 5.1 |
-| 5.3 | `ingeniero-frontend` | Historial de Limpieza con filtros | `src/limpieza/pantallas/Historial*.tsx` | 5.1 | ninguno |
-| 5.4 | `disenador-ui` | Acabado visual de las tres pantallas | las de 5.1 a 5.3, tras ellas | 5.3 | ninguno |
+| 5.1 | `limpieza` | Cola de revisión y contador (dueño de `modelo.ts` y `useLimpieza.ts` en esta fase) | `src/limpieza/pantallas/Revision*.tsx`, `src/limpieza/modelo.ts`, `src/limpieza/useLimpieza.ts`, `src/components/BarraSuperior.tsx` | Fase 4 | 5.2 |
+| 5.2 | `limpieza` (segunda instancia) | Gestión de coches y puntos, con sus datos en un archivo propio (no toca `modelo.ts` ni `useLimpieza.ts`) | `src/limpieza/pantallas/Gestion*.tsx`, `src/limpieza/useGestion.ts` | Fase 4 | 5.1 |
+| 5.3 | `limpieza` | Historial de Limpieza con filtros | `src/limpieza/pantallas/Historial*.tsx` | 5.1 | ninguno |
+| 5.4 | `disenador-ui` (cedido por `limpieza`) | Acabado visual de las tres pantallas | las de 5.1 a 5.3, tras ellas | 5.3 | ninguno |
 | 5.5 | `ingeniero-qa` + `revisor` | Recorrido del jefe en escritorio y móvil; revisión | sin archivos | 5.4 | ninguno |
 
 ### Fase 6. Informe y mantenimiento
 | Paso | Agente | Tarea | Archivos o sección | Depende de | En paralelo con |
 |---|---|---|---|---|---|
 | 6.1 | `ingeniero-frontend` | Sacar estilos a `estiloExcel.ts` sin romper tests | `src/exportar/excel.ts`, `src/exportar/estiloExcel.ts` | Fase 5 | 6.3 |
-| 6.2 | `ingeniero-frontend` | `crearExcelLimpieza(mes)` y botón | `src/limpieza/excel.ts`, pantalla de Limpieza | 6.1 | ninguno |
-| 6.3 | `ingeniero-qa` | Lógica y prueba del borrado de fotos de 90 días | `src/limpieza/caducidad.ts` y su test | Fase 5 | 6.1 |
+| 6.2 | `limpieza` | `crearExcelLimpieza(mes)` y botón | `src/limpieza/excel.ts`, pantalla de Limpieza | 6.1 | ninguno |
+| 6.3 | `ingeniero-qa` (cedido por `limpieza`) | Lógica y prueba del borrado de fotos de 90 días | `src/limpieza/caducidad.ts` y su test | Fase 5 | 6.1 |
 | 6.4 | `revisor` | Revisión de la fase | todo el cambio | 6.2, 6.3 | ninguno |
 
 ### Fase 7. Coches en 3D
 | Paso | Agente | Tarea | Archivos o sección | Depende de | En paralelo con |
 |---|---|---|---|---|---|
 | 7.1 | `director-arte` | Proporciones, colores y puntos de referencia a partir de las fotos de `privado/`, sin sacarlas | `docs/limpieza/COCHE3D.md` | Fotos de Alberto | ninguno |
-| 7.2 | `ingeniero-frontend` | `coche3d.ts` con test y visor perezoso | `src/limpieza/coche3d.ts`, `coche3d.test.ts`, visor | 7.1 | ninguno |
+| 7.2 | `limpieza` | `coche3d.ts` con test y visor perezoso | `src/limpieza/coche3d.ts`, `coche3d.test.ts`, visor | 7.1 | ninguno |
 | 7.3 | `ingeniero-rendimiento-web` | Medir con `estudio:medir-rendimiento` y ajustar la carga | sin archivos o el visor tras 7.2 | 7.2 | ninguno |
 | 7.4 | `revisor` | Revisión de la fase | todo el cambio | 7.3 | ninguno |
 
-## 11. Equipo del dominio (propuesta, pendiente de aprobación de Alberto)
-No está creado. Solo se crea si Alberto da el visto bueno.
+## 11. Equipo del dominio
+Creado el 2026-12-08 con el visto bueno de Alberto: `.claude/agents/datos-supabase.md`, `.claude/agents/limpieza.md` y `.claude/skills/verdnatura-base/SKILL.md`. En el reparto de la sección 10 ya figuran como dueños de su zona.
 
 **Agentes locales en `.claude/agents/`**
-- `datos-supabase`: dueño de `supabase/migrations/`, `supabase/functions/` y `src/integrations/supabase/types.ts`. Escribe migraciones nuevas con los patrones de la casa: RLS con `es_usuario()`, `es_admin()` y `en_limpieza()`, historial por trigger `SECURITY DEFINER` y buckets privados. Nunca edita migraciones aplicadas ni aplica o despliega sin confirmación. Si se aprueba, se queda el paso 2.1 en lugar de `arquitecto-frontend`.
-- `limpieza`: dueño de `src/limpieza/` y de esta ficha. Conoce las reglas del área (estados, martes, 90 días, nadie se aprueba a sí mismo), comprueba cada fase contra sus criterios y mantiene la ficha al día.
+- `datos-supabase`: dueño de `supabase/migrations/`, `supabase/functions/`, `supabase/pruebas/` (salvo el paso 2.3, cedido a `ingeniero-qa`) y `src/integrations/supabase/types.ts`. Escribe migraciones nuevas con los patrones de la casa: RLS con `es_usuario()`, `es_admin()` y `en_limpieza()`, historial por trigger `SECURITY DEFINER` y buckets privados. Nunca edita migraciones aplicadas ni aplica o despliega sin confirmación. Se queda los pasos 2.1, 2.2 y 2.4.
+- `limpieza`: dueño de `src/limpieza/` y de esta ficha (los documentos de diseño, textos y 3D son de los agentes de diseño del estudio). Conoce las reglas del área (estados, martes, 90 días, nadie se aprueba a sí mismo), comprueba cada fase contra sus criterios y mantiene la ficha al día.
 
-**Skill `verdnatura-base` (`.claude/skills/verdnatura-base/SKILL.md`)**, que cargan esos agentes y el estudio:
+**Skill `verdnatura-base` (`.claude/skills/verdnatura-base/SKILL.md`)**, que precargan esos agentes y el estudio carga según `docs/ESTUDIO.md`:
 - Contexto de la app sin datos confidenciales y la norma de privacidad: `privado/`, datos inventados, nada a servicios externos.
 - Vocabulario del almacén y de Limpieza.
 - Roles y funciones de RLS, con la trampa de que `es_usuario()` no incluye `limpieza` tras la fase 2.

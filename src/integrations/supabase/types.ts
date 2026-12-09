@@ -269,6 +269,205 @@ export type Database = {
         }
         Relationships: []
       }
+      coches: {
+        Row: {
+          activo: boolean
+          alias: string
+          created_at: string
+          id: string
+          nombre: string
+          notas: string
+          orden: number
+          updated_at: string
+        }
+        Insert: {
+          activo?: boolean
+          alias?: string
+          created_at?: string
+          id?: string
+          nombre: string
+          notas?: string
+          orden?: number
+          updated_at?: string
+        }
+        Update: {
+          activo?: boolean
+          alias?: string
+          created_at?: string
+          id?: string
+          nombre?: string
+          notas?: string
+          orden?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      limpieza_puntos: {
+        Row: {
+          activo: boolean
+          coche_id: string | null
+          created_at: string
+          id: string
+          nombre: string
+          orden: number
+          pide_foto: boolean
+          updated_at: string
+        }
+        Insert: {
+          activo?: boolean
+          coche_id?: string | null
+          created_at?: string
+          id?: string
+          nombre: string
+          orden?: number
+          pide_foto?: boolean
+          updated_at?: string
+        }
+        Update: {
+          activo?: boolean
+          coche_id?: string | null
+          created_at?: string
+          id?: string
+          nombre?: string
+          orden?: number
+          pide_foto?: boolean
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "limpieza_puntos_coche_id_fkey"
+            columns: ["coche_id"]
+            isOneToOne: false
+            referencedRelation: "coches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      limpiezas: {
+        Row: {
+          coche_id: string
+          comentario: string
+          created_at: string
+          estado: string
+          id: string
+          limpiado_en: string | null
+          limpiado_por: string | null
+          revisado_en: string | null
+          revisado_por: string | null
+          semana: string
+          updated_at: string
+        }
+        Insert: {
+          coche_id: string
+          comentario?: string
+          created_at?: string
+          estado?: string
+          id?: string
+          limpiado_en?: string | null
+          limpiado_por?: string | null
+          revisado_en?: string | null
+          revisado_por?: string | null
+          semana: string
+          updated_at?: string
+        }
+        Update: {
+          coche_id?: string
+          comentario?: string
+          created_at?: string
+          estado?: string
+          id?: string
+          limpiado_en?: string | null
+          limpiado_por?: string | null
+          revisado_en?: string | null
+          revisado_por?: string | null
+          semana?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "limpiezas_coche_id_fkey"
+            columns: ["coche_id"]
+            isOneToOne: false
+            referencedRelation: "coches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      limpieza_resultados: {
+        Row: {
+          created_at: string
+          hecho: boolean
+          limpieza_id: string
+          punto_id: string
+          ruta_foto: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          hecho?: boolean
+          limpieza_id: string
+          punto_id: string
+          ruta_foto?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          hecho?: boolean
+          limpieza_id?: string
+          punto_id?: string
+          ruta_foto?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "limpieza_resultados_limpieza_id_fkey"
+            columns: ["limpieza_id"]
+            isOneToOne: false
+            referencedRelation: "limpiezas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "limpieza_resultados_punto_id_fkey"
+            columns: ["punto_id"]
+            isOneToOne: false
+            referencedRelation: "limpieza_puntos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      limpieza_eventos: {
+        Row: {
+          accion: string
+          autor: string
+          coche_nombre: string
+          comentario: string
+          fecha: string
+          id: number
+          limpieza_id: string
+          semana: string
+        }
+        Insert: {
+          accion: string
+          autor?: string
+          coche_nombre?: string
+          comentario?: string
+          fecha?: string
+          id?: never
+          limpieza_id: string
+          semana: string
+        }
+        Update: {
+          accion?: string
+          autor?: string
+          coche_nombre?: string
+          comentario?: string
+          fecha?: string
+          id?: never
+          limpieza_id?: string
+          semana?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -278,9 +477,14 @@ export type Database = {
         Args: { p_delta: number; p_id: string }
         Returns: number
       }
+      en_limpieza: { Args: never; Returns: boolean }
       es_admin: { Args: never; Returns: boolean }
       es_usuario: { Args: never; Returns: boolean }
+      fotos_caducadas: { Args: never; Returns: string[] }
       latido: { Args: never; Returns: string }
+      preparar_semana: { Args: never; Returns: number }
+      semana_de: { Args: { p_dia: string }; Returns: string }
+      vaciar_fotos: { Args: { rutas: string[] }; Returns: number }
     }
     Enums: {
       [_ in never]: never

@@ -43,7 +43,8 @@ function claveServicio(): string | null {
   }
 }
 
-const ROLES = ["admin", "equipo"];
+// «limpieza»: solo ve la sección Limpieza (fase 2 de docs/limpieza/FICHA.md)
+const ROLES = ["admin", "equipo", "limpieza"];
 const PARA_SIEMPRE = "876000h"; // unos 100 años
 const texto = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
@@ -77,7 +78,9 @@ Deno.serve(async (req) => {
     case "crear": {
       const nombre = texto(datos.nombre).replace(/\s+/g, " ");
       const email = texto(datos.email).toLowerCase();
-      const rol = ROLES.includes(datos.rol as string) ? (datos.rol as string) : "equipo";
+      // Un rol desconocido no se convierte en otro: se rechaza
+      if (typeof datos.rol !== "string" || !ROLES.includes(datos.rol)) return fallo("Ese rol no existe. Elige uno de la lista.");
+      const rol = datos.rol;
       if (nombre.length < 2 || nombre.length > 60) return fallo("El nombre tiene que tener entre 2 y 60 letras.");
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fallo("Ese correo no es válido. Revísalo.");
       if (password.length < 8) return fallo("La contraseña tiene que tener al menos 8 caracteres.");

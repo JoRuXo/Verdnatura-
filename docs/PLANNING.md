@@ -12,7 +12,7 @@ Los martes, el empleado de limpieza limpia los coches eléctricos y lo demuestra
 | Fase | Qué | Estado |
 |---|---|---|
 | 1 | Especificación: ficha, hoja de ruta y perfil del estudio | Hecha |
-| 2 | Base de datos: rol `limpieza`, tablas, reglas en triggers, RLS, bucket `fotos-limpieza`, semana de los martes | Siguiente |
+| 2 | Base de datos: rol `limpieza`, tablas, reglas en triggers, RLS, bucket `fotos-limpieza`, semana de los martes | Hecha (ver abajo) |
 | 3 | Acceso y navegación: rol en la app, ruta `/limpieza`, el rol `limpieza` solo ve Limpieza | Pendiente |
 | 4 | Flujo del empleado en el móvil: Esta semana, ficha del coche, fotos y envío | Pendiente |
 | 5 | Revisión del jefe, contador, historial y gestión de coches y puntos | Pendiente |
@@ -20,6 +20,61 @@ Los martes, el empleado de limpieza limpia los coches eléctricos y lo demuestra
 | 7 | Coches en 3D dentro de Limpieza | Cuando lleguen las fotos |
 
 Datos que se deciden al ver los coches (no bloquean): número y nombres de los coches, puntos de la checklist y qué puntos piden foto. Se cargan desde la pantalla de Gestión.
+
+### Estado de la fase 2 (2026-12-09)
+- Hecho: migración `20261208000000_limpieza.sql`, pruebas `supabase/pruebas/limpieza_rls.sql`, función `usuarios` (rol `limpieza`, rol desconocido rechazado) y tipos. Auditoría de seguridad pasada y corregida (sin hallazgos críticos ni altos).
+- Hecho también: diseño de las fases 3 a 5 (`docs/limpieza/DISENO.md`, alineado con el estilo de la app) y textos (`docs/limpieza/TEXTOS.md`, con los códigos de error de la base de datos).
+- Ensayo completo en Supabase (migración y pruebas en una transacción que se deshace): todas las reglas pasan. El único fallo era de la propia prueba (T9 cambiaba `limpieza_eventos.id`, que es `GENERATED ALWAYS`) y ya está corregido.
+- Aplicada en Supabase el 2026-12-09 (en el registro, versión `20261209112323`, «limpieza»). Comprobado en la base real: las 5 tablas tienen RLS, el cron `preparar-semana-limpieza` existe, el bucket `fotos-limpieza` es privado, `limpiezas` y `limpieza_resultados` están en tiempo real, `anon` no lee nada y `authenticated` no puede ejecutar `preparar_semana_interna()`. Nadie tiene todavía el rol `limpieza`.
+- Función `usuarios` desplegada (versión 2, «Verify JWT» apagado como antes).
+- `get_advisors`, sin nada nuevo que corregir: los avisos de Limpieza son los previstos en la cabecera de la migración (funciones SECURITY DEFINER para `authenticated`, índices aún sin uso). Nuevo y aceptado: dos políticas SELECT en `perfiles` («Ver perfiles» y «Ver mi perfil»), con un coste mínimo. Ya estaban: `search_path` sin fijar en 4 funciones antiguas, funciones antiguas ejecutables por `anon` y la protección de contraseñas filtradas apagada (va en el apartado C).
+- Revisor de cierre: apto con cambios, todos aplicados.
+
+### Lo que falta, en orden
+
+**A. Decisiones de Alberto (bloquean la fase 3)**
+
+| # | Decisión | Recomendación | Dónde |
+|---|---|---|---|
+| D1 | En el móvil del administrador, Limpieza ocupa el hueco de Exportar, que pasa al menú ☰ | Sí | DISENO §10 |
+| D2 | El empleado conserva «Cambiar mi contraseña» en el menú | Sí | DISENO §10 |
+| D3 | Aprobar con «Deshacer» durante 5 segundos (en vez de un diálogo) | Sí | DISENO §10 |
+| D4 | El contador solo cuenta las limpiezas que ese jefe puede revisar (no las suyas) | Sí | DISENO §10 |
+| D5 | «Marcar como limpio» envía sin diálogo de confirmación | Sí | DISENO §10 |
+| D6 | Los coches dados de baja dejan de salir en Esta semana y en el contador | Sí | DISENO §10 |
+| D7 | Texto oscuro sobre los botones lima (el blanco no se lee bien: 2,06:1), **en toda la app** | Sí | DISENO §11.9 |
+| D8 | Gris del texto secundario un poco más oscuro, **en toda la app** | Sí | DISENO §11.9 |
+| D9 | Anillo de foco en lima oscuro, **en toda la app** | Sí | DISENO §11.9 |
+| M5 | Si se da de baja la cuenta del autor de una limpieza rechazada, nadie puede reenviarla | Que un administrador pueda reasignarla (migración nueva) | FICHA, auditoría |
+| D10 | Botones de 44 px (`size="lg"`) en Limpieza para usarlos con el dedo en el móvil; el resto de la app usa 40 px | 44 px en toda la app, en un cambio aparte, para no separar estilos | DISENO §11 |
+| M6 | Una limpieza rechazada hace más de 90 días pierde también las fotos nuevas que se suban al corregirla | Contar los 90 días desde la última revisión (migración nueva) | Revisión de la fase 2 |
+| P1 | La IA, cuando llegue, solo avisa y nunca aprueba | Sí | FICHA §3 |
+| P2 | «Aprobada» es definitiva | Sí (la base de datos ya lo aplica) | FICHA §3 |
+
+**B. Fases**
+
+| Paso | Qué | Depende de | Quién |
+|---|---|---|---|
+| 3 | Rol `limpieza` en la app (`Rol`, `aPerfil`, `ROLES`, selector de Usuarios), ruta perezosa `/limpieza`, el rol `limpieza` solo ve Limpieza, entrada en la barra | D1, D2 | `limpieza` + `ingeniero-frontend` |
+| 3 bis | Crear las dos cuentas reales (empleado y jefe) | Fase 3 publicada y permiso de Alberto | Alberto |
+| 4 | Esta semana, ficha del coche, fotos con la cámara y envío; prueba en el navegador a 375 px y en escritorio | Fase 3, D5, D6 y cuentas de prueba (las pide el director a Alberto) | `limpieza` |
+| 5 | Revisión del jefe, contador, historial y gestión de coches y puntos | Fase 4, D3, D4 | `limpieza` |
+| Datos | Dar de alta los coches y la checklist desde Gestión | Fase 5 y las fotos de los coches | Alberto |
+| 6 | Informe Excel mensual y borrado de fotos a los 90 días | Fase 5 | `limpieza` + `ingeniero-qa` |
+| 7 | Cochecitos en 3D dentro de Limpieza | Fotos de los coches | `limpieza` + `director-arte` |
+| Publicar | Push a GitHub (despliega en Vercel) al cerrar cada fase | Confirmación de Alberto | Director |
+
+**C. Mejoras de toda la app que salieron al diseñar Limpieza (cambios aparte)**
+- La X de cerrar de los diálogos mide 16 px y su texto oculto dice «Close»: a 44 px y «Cerrar» (`ui/dialog.tsx`, `ui/sheet.tsx`).
+- Nave, Artículos y Exportar muestran el error técnico tal cual: traducirlo como hará Limpieza.
+- Contrastes D7 a D9 y la pastilla «Sin stock» / «Tú» (4,07:1), si Alberto los aprueba.
+- Avisos de Supabase anteriores a Limpieza: fijar `search_path` en `nombre_zona`, `ajustar_existencia`, `queda_un_admin` y `latido`; quitar `EXECUTE` a `anon` en `autor_peticion`, `es_admin`, `es_usuario` y las tres `historial_*`. Hay que hacerlo en una migración nueva y comprobar que no se rompe nada.
+- Activar la protección de contraseñas filtradas en Supabase Auth. Es un ajuste de seguridad, así que lo decide y lo activa Alberto en el panel.
+
+**D. Deuda menor de la base de datos (para la próxima migración de Limpieza)**
+- `semana_de()` no quita `EXECUTE` a `anon` (es inofensiva, es una función pura).
+- Con el rol `limpieza`, cualquier cambio en `perfiles` responde «Tiene que quedar al menos un administrador» (lo bloquea, pero el mensaje confunde).
+- Los resultados no guardan quién marcó cada punto.
 
 ## Más adelante
 - Comprobación de fotos de Limpieza con IA local en el navegador: sin coste y sin enviar fotos a terceros. Propuesta, por confirmar con Alberto: solo avisaría al jefe de una foto dudosa (borrosa, oscura, sin coche) y nunca aprobaría ni rechazaría.

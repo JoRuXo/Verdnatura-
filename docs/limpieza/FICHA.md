@@ -75,7 +75,7 @@ Detalle en la migración de la fase 2. Una sola migración nueva; las aplicadas 
 - **`limpiezas`:** id, coche_id, semana (`date`, siempre martes), estado, limpiado_por, limpiado_en, revisado_por, revisado_en, comentario. Único por (coche_id, semana). Ningún rol inserta ni borra desde la app: solo `preparar_semana()`. `limpiado_por`, `limpiado_en`, `revisado_por` y `revisado_en` los pone la base de datos.
 - **`limpieza_resultados`:** limpieza_id, punto_id, hecho, ruta_foto. Clave (limpieza_id, punto_id). La base de datos rechaza cualquier cambio (alta, edición o borrado, de cualquier rol, `admin` incluido) si la limpieza está `enviada` o `aprobada`.
 - **Reglas en un trigger `BEFORE UPDATE` de `limpiezas`:** envío solo desde pendiente o rechazada, solo en las suyas y con todo completo; revisión solo desde enviada, nunca por quien limpió; rechazo con comentario.
-- **`preparar_semana()`:** `SECURITY DEFINER`, comprueba `en_limpieza()` dentro y no tiene `EXECUTE` para `anon`. Crea las filas del martes de la semana para los coches activos, sin duplicar. pg_cron los martes y, de respaldo, al abrir la sección.
+- **`preparar_semana()`:** `SECURITY DEFINER`, comprueba `en_limpieza()` dentro y no tiene `EXECUTE` para `anon`. Llama a `preparar_semana_interna()`, que crea las filas del martes de la semana para los coches activos, sin duplicar, y que ningún rol de la app puede ejecutar. pg_cron llama a la interna los martes; la app llama a `preparar_semana()` de respaldo al abrir la sección.
 - **Bucket privado `fotos-limpieza`:** 10 MB, jpeg y webp. Fotos con enlace firmado, como `fotos-articulos`. Sin política de `UPDATE`: una foto no se sobrescribe, se sube otra.
 - **`fotos_caducadas()`:** rutas de fotos cuyo `limpiado_en` tiene más de 90 días, solo de limpiezas `aprobada` o `rechazada`. Las `enviada` sin revisar se conservan. Solo para `admin`.
 - **`vaciar_fotos(rutas)`:** `SECURITY DEFINER`, solo para `admin`. Vacía `ruta_foto` de esas rutas después de que la app las borre del bucket. Es la única vía para tocar resultados de una limpieza cerrada.
@@ -124,7 +124,7 @@ Todas las fases cierran igual: `npm test`, `npm run lint` y `npm run build` en v
 - [ ] Una limpieza `aprobada` no cambia de estado.
 - [ ] `preparar_semana()` es `SECURITY DEFINER`, comprueba `en_limpieza()` dentro y `anon` no puede ejecutarla.
 - [ ] Llamar a `preparar_semana()` dos veces seguidas no duplica filas, y solo crea filas para coches activos. La semana se calcula en hora de Ámsterdam.
-- [ ] Hay un trabajo de pg_cron programado para los martes que llama a `preparar_semana()`.
+- [ ] Hay un trabajo de pg_cron programado para los martes que llama a `preparar_semana_interna()`.
 - [ ] `limpieza_eventos` guarda una fila al enviar, aprobar y rechazar (con el comentario y el autor de `autor_peticion()`). Solo la escribe el trigger; ningún rol inserta, cambia ni borra desde la app. Se lee con `en_limpieza()`.
 - [ ] La tabla `historial`, su CHECK y su política quedan como están.
 - [ ] El bucket `fotos-limpieza` es privado, admite hasta 10 MB y solo jpeg y webp. Lee `en_limpieza()`, sube `limpieza` o `admin`, borra solo `admin` y no tiene política de `UPDATE`.

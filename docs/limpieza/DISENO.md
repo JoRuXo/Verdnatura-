@@ -1,0 +1,926 @@
+# Limpieza: flujos y pantallas (fases 3 a 5)
+
+Paso D.1 de `docs/limpieza/FICHA.md`. Lo escribe `disenador-ux` el 2026-12-08. Aquí van la estructura, los flujos y los estados de cada pantalla; los textos definitivos los cierra `redactor-ux` en `docs/limpieza/TEXTOS.md` (D.2) y el aspecto visual `disenador-ui` en la sección 11 de este archivo (D.3). Los textos de los esquemas y las tablas son los de TEXTOS; si alguno no coincide, manda TEXTOS. Los esquemas solo dicen qué va y en qué orden: el aspecto de cada pieza es el de la sección 11, y si algo no coincide, manda la 11.
+
+Revisado por `disenador-ux` el 2026-12-09 para que encaje con la sección 11 (Limpieza es un apartado más de Verdnatura, con las piezas que ya existen) y con la decisión del director sobre la foto grande (4.2).
+
+Datos de ejemplo inventados: Coche 1 a Coche 5; puntos Asientos, Cristales, Volante, Suelo y Ruedas; martes 8 de diciembre de 2026 (semana en curso) y martes 1 de diciembre (semana pasada). Personas: «empleado de limpieza» y «jefe».
+
+Las decisiones marcadas **[Alberto]** necesitan su visto bueno antes de la fase 3; están todas juntas en la sección 10.
+
+---
+
+## 0. Principios del apartado
+
+1. **Una acción principal por pantalla.** Esta semana: abrir el siguiente coche. Ficha: «Marcar como limpio». Revisión: «Aprobar». Gestión: «Añadir».
+2. **Lo que hay que hacer, primero.** Las listas se ordenan por urgencia (rechazadas y retrasadas arriba), no por nombre.
+3. **Cada toque se guarda al momento.** En la ficha del coche no hay botón «Guardar»: marcar un punto o hacer una foto se guarda solo. Motivo: en Android, al abrir la cámara el navegador puede descartar la página por falta de memoria y recargarla al volver; si lo hecho ya está en la base de datos y la ficha tiene su propia dirección, no se pierde nada. Además ahorra un paso y elimina el olvido de guardar.
+4. **Se sabe siempre dónde se está.** Título de pantalla visible, apartado marcado en la barra, subnavegación de Limpieza marcada y enlace «Volver» con el nombre del destino en las pantallas de detalle.
+5. **Un apartado más de Verdnatura.** Misma tipografía, mismos componentes y mismo estilo que el resto de la app: todo sale de `src/components/ui/` y de los patrones de `Usuarios.tsx`, `Historial.tsx`, `FichaArticulo.tsx` y la ventana de zona (`Paneles.tsx`). Ni fuentes, ni tokens, ni componentes nuevos (tabla de la sección 8 y equivalencias de la 11.1).
+6. **No sacar al usuario de la app.** Nada se abre en otra pestaña del navegador (la única salida es la cámara del móvil al hacer una foto, y vuelve sola). Lo que necesita más espacio, como la foto grande, se abre en un `Dialog` de la propia app.
+
+---
+
+## 1. Navegación
+
+### 1.1 Mapa de rutas (propuesta para `arquitecto-frontend`, paso 3.1)
+
+```
+/limpieza                         Esta semana              admin, limpieza
+/limpieza/ficha/:limpiezaId       Ficha del coche          admin, limpieza
+/limpieza/revisar                 Cola de revisión         admin
+/limpieza/revisar/:limpiezaId     Revisión de un coche     admin
+/limpieza/historial               Historial de Limpieza    admin, limpieza
+/limpieza/gestion                 Gestión (coches)         admin
+/limpieza/gestion/puntos          Gestión (puntos)         admin
+```
+
+La ficha y la revisión tienen dirección propia (no son solo un estado de la página) para que el botón atrás del móvil funcione, se puedan recargar sin perder el sitio y sobrevivan a la recarga tras usar la cámara.
+
+### 1.2 Quién entra dónde
+
+```
+Entrar
+  |
+  +-- rol equipo ----------> almacén como hoy. /limpieza* -> redirige a /
+  |
+  +-- rol admin -----------> almacén como hoy + «Limpieza» en barra y pestañas
+  |                           (con contador de pendientes de revisar)
+  |
+  +-- rol limpieza
+        |
+        +-- FUNCIONES.limpieza = true  -> /limpieza (Esta semana)
+        |                                 cualquier otra ruta -> /limpieza
+        |
+        +-- FUNCIONES.limpieza = false -> pantalla «Limpieza no está disponible»
+                                          con Salir (sin redirecciones: se pinta
+                                          directamente en lugar de las rutas)
+```
+
+Con el interruptor apagado, `admin` y `equipo` no ven Limpieza en ningún menú y `/limpieza*` redirige a `/`.
+
+### 1.3 Rol `limpieza`: qué ve
+
+```
++-----------------------------------------------+
+| [logo]                                  [ ≡ ] |   barra: sin apartados del almacén,
++-----------------------------------------------+   sin «Nuevo artículo» ni «Exportar»
+| Limpieza                                      |
+| [ Esta semana ][ Historial ]                  |   subnavegación de Limpieza (1.6)
+|                                               |
+| ...contenido...                               |
++-----------------------------------------------+
+```
+
+- El logo lleva a `/limpieza` y su nombre accesible pasa a ser «Verdnatura, Limpieza» (hoy dice «Verdnatura, mapa de la nave»).
+- Menú ☰: nombre, correo y rol; «Cambiar mi contraseña» **[Alberto]**; instalar; tema; estado de conexión; Salir. Nada de Usuarios, copia ni QR.
+- No hay fila de pestañas móvil del almacén: el empleado solo tiene la subnavegación de Limpieza, que ya está a mano debajo del título.
+
+### 1.4 Pantalla «Limpieza no está disponible» (rol `limpieza`, interruptor apagado)
+
+Reutiliza el `Marco` de `src/auth/PantallaEntrada.tsx` (hoy no se exporta: hay que exportarlo o sacarlo a un componente) y el mismo bloque que «Tu usuario no tiene acceso».
+
+```
++-------------------------------+
+| [banda oscura con la marca]   |
++-------------------------------+
+| Limpieza no está disponible   |   h1
+| Ahora mismo esta parte de la  |
+| app está apagada. Si crees    |
+| que es un error, habla con    |
+| el jefe.                      |
+|                               |
+| [        Salir           ]    |   Button outline lg, ancho completo
++-------------------------------+
+```
+
+- Se pinta en lugar de `<Routes>` para ese rol: no hay `Navigate`, así que no puede haber bucle.
+- Foco inicial en el h1. Salir es el único control.
+
+### 1.5 Encaje de «Limpieza» para `admin` en `BarraSuperior.tsx`
+
+**Escritorio (`sm` y más):** un `Enlace` más en `APARTADOS`, entre Historial y Exportar.
+
+```
+[logo]  Mapa  Artículos  Historial  Limpieza (3)  Exportar        [+ Nuevo artículo] [≡]
+                                    ^^^^^^^^ raya lima si la ruta empieza por /limpieza
+```
+
+- `apartadoDe()` devuelve `"limpieza"` para cualquier ruta `/limpieza*`.
+- El contador va en línea detrás de la etiqueta; entre `sm` y `md`, donde solo se ve el icono, va detrás del icono (aspecto y posición en 11.3). Nombre accesible del enlace: «Limpieza, 3 por revisar». Sin contador cuando es 0.
+- **Sospecha a comprobar en 3.3:** entre 768 y 1023 px se ven las etiquetas de cinco enlaces más el logo, el botón de nuevo y el menú; puede no caber. Si desborda, las etiquetas pasan de `md:inline` a `lg:inline`. Se mide con `estudio:prueba-navegador` a 768 px.
+
+**Móvil (rejilla de 5): propuesta concreta.** Para `admin`, la quinta pestaña pasa de «Exportar» a «Limpieza», y «Exportar» se mueve al menú ☰ (solo en el móvil). Para `equipo` la rejilla no cambia.
+
+```
+Hoy (todos):
+| Mapa | Artículos | (+) Nuevo | Historial | Exportar |
+
+Propuesta, admin:
+| Mapa | Artículos | (+) Nuevo | Historial | Limpieza(3) |
+   ≡ menú: ... Exportar (solo móvil, sm:hidden) ...
+
+Propuesta, equipo (sin cambios):
+| Mapa | Artículos | (+) Nuevo | Historial | Exportar |
+```
+
+Por qué esta opción:
+1. **Las pestañas son lugares; Exportar es una acción.** «Exportar» abre un diálogo y no cambia de pantalla: es la única pestaña que nunca se marca como activa. Limpieza sí es un lugar con varias pantallas. Cambiar una por otra hace la rejilla coherente (heurística 4 de Nielsen, consistencia).
+2. **Frecuencia.** El jefe revisa Limpieza cada semana y necesita ver el contador sin abrir nada; exportar es ocasional y en el menú queda a dos toques.
+3. **Se conserva el botón central.** Con 6 columnas desaparece el centro y «Nuevo», la acción principal del almacén, deja de estar en medio; además cada pestaña bajaría a unos 62 px de ancho con etiquetas de 11 px muy justas.
+4. **Cero cambios para `equipo`.** Quien no usa Limpieza no nota nada.
+5. **Coste mínimo.** `BarraSuperior` ya pasa opciones propias al menú por `children` de `MenuGeneral`: basta un `DropdownMenuItem` «Exportar» con `sm:hidden` que abra el mismo `DialogoExportar`.
+
+Alternativas descartadas: 6 columnas (ver punto 3); quitar «Historial» de la rejilla (es un lugar y se usa más que exportar); poner Limpieza solo en el menú ☰ (el contador quedaría escondido y el jefe no sabría que tiene trabajo).
+
+**[Alberto]** Confirmar que «Exportar» se va al menú en el móvil del administrador.
+
+### 1.6 Subnavegación dentro de Limpieza
+
+Un mismo componente para los dos roles, con las entradas filtradas por rol. Son enlaces (`<nav>` con `aria-current="page"`), no `Tabs` de Radix, porque cada entrada es una ruta.
+
+```
+admin:     [ Esta semana ][ Revisar 3 ][ Historial ][ Gestión ]
+limpieza:  [ Esta semana ][ Historial ]
+```
+
+- Altura mínima 44 px, todo el ancho en el móvil (rejilla de 2 o 4 columnas). Es el `Enlace` de `BarraSuperior.tsx` repetido en una fila, con la misma raya del apartado activo (11.5).
+- A 375 px, cuatro columnas dejan unos 94 px por entrada (375 / 4). Las etiquetas son las de TEXTOS; «Esta semana» tiene 11 caracteres y, si no cabe en una línea, va en dos sin acortarla (TEXTOS, sección 13, nota 2). Se mide a 375 px en la fase 3.
+- Se oculta en las pantallas de detalle (ficha y revisión de un coche), que llevan «Volver» en su lugar.
+
+---
+
+## 2. Esta semana (`/limpieza`)
+
+**Objetivo:** que el empleado sepa en un vistazo qué coche le toca y entre en él con un toque. Para el jefe, además, cuánto falta y cuántos hay por revisar.
+
+**Al entrar:** se llama a `preparar_semana()` (respaldo del pg_cron) y después se leen las limpiezas. La llamada no bloquea la lista si las filas ya existen.
+
+### 2.1 Jerarquía
+
+1. Título y resumen: «Martes 8 de diciembre» · «2 de 5 coches limpios».
+2. (Solo admin, si hay) aviso enlazado: «3 limpiezas por revisar → Ir a revisar».
+3. **Por hacer**, en este orden: rechazadas (cualquier semana), retrasadas (pendientes de martes anteriores, de la más antigua a la más reciente), pendientes de este martes (por `coches.orden`).
+4. **Enviadas**, esperando revisión.
+5. **Aprobadas** de este martes (plegadas con `Collapsible` si hay más de 3).
+
+```
++-----------------------------------------------+
+| Limpieza                                      |
+| [ Esta semana ][ Historial ]                  |
+|                                               |
+| Martes 8 de diciembre                         |  h1
+| 2 de 5 coches limpios       [=====-----]      |  Progress
+|                                               |
+| Por hacer                                     |  h2 de grupo
+| +-------------------------------------------+ |  una lista con filas
+| | (o) Coche 3 [Rechazada]                 > | |  fila = un enlace
+| |     «Los cristales siguen sucios»         | |  comentario del jefe, 2 líneas
+| |     5 de 5 hechos · Corregir              | |
+| |-------------------------------------------| |
+| | (o) Coche 2 [Retrasada]                 > | |
+| |     Martes 1 de diciembre                 | |  solo si no es este martes
+| |     1 de 5 hechos                         | |
+| |-------------------------------------------| |
+| | (o) Coche 4 [Pendiente]                 > | |
+| |     0 de 5 hechos                         | |
+| +-------------------------------------------+ |
+|                                               |
+| Enviadas                                      |
+| | (o) Coche 1 [Enviada]                   > | |
+| |     Enviada hoy a las 10:42               | |
+|                                               |
+| Aprobadas                                     |
+| | (o) Coche 5 [Aprobada]                  > | |
++-----------------------------------------------+
+```
+
+- Lo que este documento y las claves de TEXTOS llaman «tarjeta» es la fila de coche de 11.4: una lista `ul.divide-y` por grupo, como Usuarios, con el círculo del coche, el nombre y los distintivos en línea.
+- Cada fila es un único enlace a la ficha (objetivo táctil de toda la fila, mínimo 64 px de alto). Nombre accesible: «Coche 2, retrasada, martes 1 de diciembre, 1 de 5 hechos».
+- «Retrasada» es un distintivo visual calculado y solo va en pendientes y rechazadas (FICHA §4). Una pendiente retrasada lleva solo «Retrasada», en lugar de «Pendiente»; una rechazada de una semana pasada lleva los dos, primero «Rechazada» y después «Retrasada» (11.2). Una enviada nunca lleva «Retrasada»: su fecha ya dice el día.
+- Las limpiezas `pendiente` o `rechazada` de coches dados de baja no salen aquí (se ven en el historial). Ver la trampa T3.
+
+### 2.2 Acciones
+
+| Acción | Quién | Resultado |
+|---|---|---|
+| Tocar una fila de coche | los dos | Abre la ficha del coche |
+| «Ir a revisar» en el aviso | admin | Va a `/limpieza/revisar` |
+| «Añadir coche» (solo en el estado vacío) | admin | Va a `/limpieza/gestion` con el diálogo de alta abierto |
+
+### 2.3 Estados
+
+| Estado | Qué se ve |
+|---|---|
+| Cargando | `Loader2` centrado con `role="status"` y nombre «Cargando», como en `Usuarios.tsx` (11.1). Sin `Skeleton` en las listas: en Limpieza solo se usa en los huecos de foto (11.6). |
+| Vacío: no hay coches | Recuadro discontinuo como en `Historial.tsx`. Título «Todavía no hay coches». Empleado: «Los da de alta el jefe.» (`limpieza.semana.vacio.texto.empleado`). Admin: «Da de alta los coches para empezar a limpiar.» con botón principal «Añadir coche» (`limpieza.semana.vacio.*`). |
+| Vacío: todo hecho | Arriba, en lugar de «Por hacer»: «Todo limpio esta semana» con el resumen; enviadas y aprobadas debajo. Sin botón (no hay nada más que hacer). |
+| Error al cargar | Aviso `role="alert"` con tokens `peligro`: qué pasó («No se ha podido cargar la semana») y botón «Volver a probar» (relanza la consulta, no recarga la página). |
+| Error de `preparar_semana()` con filas ya creadas | No se muestra: la lista sirve igual. Solo se registra en consola. |
+| Error de `preparar_semana()` sin filas de este martes y con coches activos | Aviso `aviso`: «No se han preparado los coches de esta semana» con «Volver a probar». |
+| Sin conexión | Banda `aviso` a todo el ancho bajo la cabecera (11.5): «Sin conexión. Lo que ves puede no estar al día.». La lista en caché sigue visible. |
+| Tiempo real | Si el jefe rechaza o aprueba mientras se mira la lista, la fila cambia de grupo sin recargar. Se anuncia por la región `aria-live="polite"` de la pantalla: «Coche 3 rechazada». |
+
+---
+
+## 3. Ficha del coche (`/limpieza/ficha/:limpiezaId`)
+
+**Objetivo:** completar todos los puntos de un coche con el mínimo de toques y enviarlo. Una sola acción principal: «Marcar como limpio».
+
+### 3.1 Jerarquía
+
+1. «‹ Esta semana» (volver) y título: «Coche 3» con su semana y distintivo de estado.
+2. Banda de estado si no es `pendiente` (rechazada con comentario, enviada, aprobada, solo lectura).
+3. Progreso: «3 de 5 hechos».
+4. Lista de puntos, en orden (comunes y propios mezclados por `orden`).
+5. Barra inferior fija: qué falta y «Marcar como limpio».
+
+```
++-----------------------------------------------+
+| ‹ Esta semana                                 |  enlace, 44 px
+| Coche 3                          [Rechazada]  |  h1
+| Martes 8 de diciembre                         |
+| +-------------------------------------------+ |
+| | El jefe la ha devuelto                    | |  banda peligro, role="note"
+| | «Los cristales siguen sucios»             | |
+| | Corrige lo que indica y vuelve a enviarla.| |
+| +-------------------------------------------+ |
+| 3 de 5 hechos            [======----]         |  Progress
+|                                               |
+| +-------------------------------------------+ |  una lista con filas (11.4)
+| | [x] Asientos                              | |  punto sin foto: toda la fila
+| |-------------------------------------------| |  es la casilla (min 56 px)
+| | [ ] Volante                               | |
+| |-------------------------------------------| |
+| | Cristales            [ (cam) Hacer foto ] | |  punto con foto, sin hacer;
+| | Pide foto                                 | |  Button outline lg, 44 px
+| |-------------------------------------------| |
+| | [miniatura] Suelo    [ Repetir foto ]     | |  punto con foto, hecho;
+| |                                           | |  miniatura h-16, abre la foto
+| |-------------------------------------------| |
+| | [mini] Ruedas                             | |  subiendo
+| | (spinner) Subiendo foto…                  | |
+| +-------------------------------------------+ |
+|                                               |
++===============================================+
+| Falta: Volante, foto de Cristales             |  aria-describedby del botón
+| [        Marcar como limpio          ]        |  Button lg, ancho completo,
++===============================================+  zona segura inferior
+```
+
+### 3.2 Comportamiento de cada punto
+
+| Tipo de punto | Control | Al tocar |
+|---|---|---|
+| Sin foto | Fila completa con `Checkbox` dentro de un `label` (la casilla de `ui/checkbox` mide 16 px: el objetivo táctil es la fila, mínimo 56 px) | Marca o desmarca y guarda al momento (`limpieza_resultados.hecho`). |
+| Con foto, sin hacer | Botón «Hacer foto» con `input type="file" accept="image/*" capture="environment"` oculto | Abre la cámara trasera. Al volver: miniatura local inmediata, compresión con `comprimirImagen`, subida al bucket y guardado de `ruta_foto` y `hecho = true` en una sola operación. La foto marca el punto: no hay casilla aparte. |
+| Con foto, hecho | Miniatura (es un `button`: abre la foto grande en el mismo `Dialog` de la revisión, 4.2, con una sola foto y sin flechas) y botón «Repetir foto» | Sube una foto nueva y cambia `ruta_foto`. La anterior no se puede borrar desde este rol (ver T2). |
+
+Estados de un punto con foto: sin hacer → subiendo → hecho; o subiendo → error («No se ha subido. Reintentar», con la foto aún en memoria para reintentar sin repetirla). Si `comprimirImagen` devuelve un archivo que no es jpeg ni webp (HEIC en un ordenador), error claro: «Este formato de foto no vale. Hazla con la cámara del móvil.» (texto final de `redactor-ux`).
+
+### 3.3 «Marcar como limpio»
+
+- Desactivado mientras falte algo o haya guardados en curso. Encima, siempre visible y enlazado con `aria-describedby`: «Falta: Volante, foto de Cristales» o «Guardando…». No se fía de un `title` (no se ve en el móvil y los botones desactivados no lo muestran).
+- Al tocar: «Enviando…» en el propio botón. Sin diálogo de confirmación: es reversible en la práctica (si algo está mal, el jefe la devuelve) y ahorra un paso en cada coche.
+- Éxito: toast «Coche 3 enviado al jefe» y vuelta a Esta semana con el foco en la siguiente fila de «Por hacer» (o en el título si no queda ninguna).
+- Error de la base de datos: aviso `role="alert"` encima del botón con el motivo traducido (lista en la sección 9); lo hecho se queda tal cual.
+
+### 3.4 Estados de la ficha
+
+| Estado | Qué se ve |
+|---|---|
+| Cargando | `Loader2` centrado; la cabecera con «‹ Esta semana» ya visible para poder volver. |
+| No existe o sin permiso | «Esta limpieza no existe o no la puedes ver» con «Volver a Esta semana». |
+| Error al cargar | Aviso `peligro` con «Volver a probar». |
+| Pendiente (suya) | Editable, como en el esquema. |
+| Rechazada (suya) | Editable, con la banda del comentario arriba. Los puntos conservan lo hecho: solo se corrige lo que diga el jefe. |
+| Enviada | Solo lectura. Banda neutra (`bg-muted/40`, 11.5): «Enviada hoy a las 10:42. Esperando revisión del jefe.». Sin barra inferior. |
+| Aprobada | Solo lectura. Banda `correcto` (11.5): «Aprobada por el jefe el martes 8 a las 12:05.». |
+| No es suya (otro la envió y se la devolvieron) | Solo lectura con la banda neutra (`Lock`, 11.5): «La limpió otra persona. No puedes cambiarla desde aquí.» (`limpieza.ficha.banda.ajena`). |
+| Foto borrada (fase 6) | En lugar de la miniatura: «Foto borrada a los 90 días». |
+| Error de guardado de un punto | El punto vuelve a su estado anterior y muestra «No se ha guardado. Reintentar». Mensaje en la región `aria-live`. |
+| Sin conexión | Banda `aviso`: «Sin conexión. Lo que marques se guarda cuando vuelva; no cierres la app.». Los toques se encolan en memoria y se reintentan al volver la red (evento `online`). «Marcar como limpio» desactivado con «Sin conexión». |
+| Cambio en tiempo real (el jefe rechaza mientras está abierta) | La banda aparece sin recargar y se anuncia por `aria-live`. |
+
+### 3.5 Aviso al salir con cambios sin guardar
+
+Como todo se guarda al momento, «sin guardar» significa: un guardado o una foto en curso, o uno que ha fallado.
+
+- **Volver dentro de la app** («‹ Esta semana», subnavegación, barra): `AlertDialog` «¿Salir sin guardar?» con «Seguir editando» (por defecto, con el foco) y «Salir sin guardar», los mismos textos que en Nave (`limpieza.salir.*` de TEXTOS).
+- **Cerrar o recargar la pestaña:** `beforeunload`, como ya hace `Nave.tsx`.
+- **Botón atrás del navegador o del móvil:** ver trampa T1. La medida de fondo es que la subida y el guardado de cada punto vivan en `useLimpieza.ts` (fuera del componente), así un cambio de ruta no corta una operación que ya ha empezado.
+
+---
+
+## 4. Cola de revisión del jefe (`/limpieza/revisar`)
+
+**Objetivo:** revisar todas las limpiezas enviadas, de la más antigua a la más reciente, sin volver a la lista entre una y otra.
+
+### 4.1 Lista
+
+```
++-----------------------------------------------+
+| Limpieza                                      |
+| [ Esta semana ][ Revisar 3 ][ Historial ][ Gestión ]
+|                                               |
+| Por revisar (3)                               |  h1
+| +-------------------------------------------+ |
+| | (o) Coche 2 · martes 1 de diciembre     > | |  más antigua primero
+| |     Enviada el 1 de diciembre a las 17:10 | |  (sin «Retrasada»: es enviada)
+| |     · 3 fotos                             | |
+| |-------------------------------------------| |
+| | (o) Coche 1 · martes 8 de diciembre     > | |
+| |     Enviada hoy a las 10:42 · 3 fotos     | |
+| +-------------------------------------------+ |
+|                                               |
+| Las tuyas                                     |  h2 de grupo, al final
+| Las revisa otro administrador.                |
+| | (o) Coche 4 · martes 8 de diciembre     > | |
+| |     [Tuya]                                | |
++-----------------------------------------------+
+```
+
+- Filas de coche de 11.4, como en Esta semana. En la cola todas son enviadas, así que no llevan distintivo de estado ni «Retrasada» (FICHA §4 y 11.2): el orden y la fecha del martes ya dicen cuál es la más antigua. Solo las del grupo «Las tuyas» llevan el distintivo «Tuya».
+- Las limpiezas que limpió el propio jefe van en un grupo aparte al final para no cortar el ritmo; se pueden abrir, pero con los botones desactivados (4.2).
+- Lista y revisión son pantallas distintas en todos los tamaños, dentro del mismo ancho de página que el resto de la app (`max-w-3xl`, 11.1). No hay maestro-detalle: la app no tiene ese patrón y, como tras aprobar o rechazar se pasa solo a la siguiente (4.2), el jefe no necesita volver a la lista entre una y otra.
+
+### 4.2 Revisión de un coche (`/limpieza/revisar/:limpiezaId`)
+
+```
++-----------------------------------------------+
+| ‹ Por revisar                       1 de 3    |
+| Coche 2                          [Enviada]    |  h1 (limpieza.revision.coche.titulo)
+| Martes 1 de diciembre · Limpió: empleado de   |
+| limpieza · Enviada el 1 de diciembre a las    |
+| 17:10                                         |
+|                                               |
+| Cristales                                     |  h2 de grupo por punto con foto
+| +-------------------------------------------+ |
+| |                                           | |  foto 4:3 a todo el ancho,
+| |            [ foto grande ]                | |  una columna (11.6)
+| |                                           | |  toque -> Dialog con la foto
+| +-------------------------------------------+ |
+| Suelo                                         |
+| | [ foto grande ]                           | |
+| Ruedas                                        |
+| | [ foto grande ]                           | |
+|                                               |
+| Sin foto: Asientos (hecho), Volante (hecho)   |
++===============================================+
+| [  Rechazar  ]   [        Aprobar          ]  |  barra fija, 44 px,
++===============================================+  zona segura inferior
+```
+
+- **Foto grande (decisión del director, 2026-12-09):** la foto **no** abre el original en una pestaña del navegador, porque eso saca al jefe de la app. Se abre dentro de la app, en el `ui/dialog` que ya existe, con la forma de la ventana de zona (`Paneles.tsx:202-300`). Sin `ui/carousel`, sin deslizar y sin zoom propio. Aspecto exacto en 11.6.
+
+```
++---------------------------------------------+
+| Cristales                               [x] |  DialogTitle visible: el punto
+| Foto 1 de 3                                 |  DialogDescription (solo si hay
+|---------------------------------------------|  más de una foto)
+|                                             |
+|          [ foto con object-contain ]        |  fondo blanco, foto entera,
+|                                             |  alto máximo 70dvh
+|---------------------------------------------|
+| [ < ]                                 [ > ] |  Button outline, 44 px
++---------------------------------------------+
+```
+
+  1. El jefe toca una foto de la página (todo el hueco es un `button`).
+  2. Se abre el `Dialog` con esa foto, el nombre del punto como título y, si hay más de una foto, «Foto 1 de 3».
+  3. «Foto anterior» y «Foto siguiente» (`Button variant="outline"` con `ChevronLeft` y `ChevronRight`) pasan de una foto a otra en el mismo diálogo, en el orden de la página; las flechas ← y → del teclado hacen lo mismo. En la primera foto «Foto anterior» está desactivado y en la última, «Foto siguiente»: no da la vuelta, así el jefe sabe que ha llegado al final.
+  4. Se cierra con la X de los diálogos de la app, con Escape o tocando fuera. El foco vuelve a la foto que lo abrió.
+  - Con una sola foto (o desde la miniatura de la ficha, 3.2): el mismo diálogo, sin «Foto n de m» y sin pie de flechas.
+  - Si hace falta ver un detalle, el zoom con dos dedos del propio móvil sigue funcionando: el `viewport` de `index.html` no lo bloquea.
+  - Cargando: `ui/skeleton` con la forma del hueco. Error: el hueco de foto que no carga, con «Reintentar» (4.3).
+  - `alt` de cada foto: «Cristales, Coche 2, martes 1 de diciembre».
+- **Aprobar:** acción principal. Tras aprobar, toast «Coche 2 aprobado» y paso automático a la siguiente («2 de 3»); si era la última, vuelta a la lista con el estado vacío. Sobre la confirmación, ver decisión **[Alberto]** D3.
+- **Rechazar:** abre un `Dialog`:
+
+```
++---------------------------------------------+
+| Rechazar la limpieza de Coche 2         [x] |
+| El empleado verá este comentario y podrá    |
+| corregirla.                                 |
+|                                             |
+| Qué hay que corregir                        |  Label
+| [ Textarea, autofocus                     ] |
+| [                                         ] |
+|                                             |
+|            [ Cancelar ]  [ Rechazar ]       |  Rechazar: destructive,
++---------------------------------------------+  desactivado con texto vacío
+```
+
+  - «Rechazar» desactivado mientras el comentario esté vacío (sin contar espacios), con la ayuda «Escribe qué hay que corregir» visible.
+  - Si se cierra con Escape o Cancelar, el texto escrito se conserva mientras siga abierta esa revisión (no se pierde un comentario a medias).
+  - Tras rechazar: toast «Coche 2 devuelto al empleado de limpieza» y paso a la siguiente.
+- **La limpió el propio jefe:** los dos botones desactivados y, encima, siempre visible: «La limpiaste tú. La tiene que revisar otro administrador.» (enlazado con `aria-describedby`).
+
+### 4.3 Estados de la revisión
+
+| Estado | Qué se ve |
+|---|---|
+| Cargando | Lista: `Loader2` centrado, como en Usuarios. Detalle: cada hueco de foto con `ui/skeleton` en `aspect-[4/3]` para que no salte la página (11.6). |
+| Vacío | «No hay nada por revisar» con «Ver Esta semana» (enlace secundario). Si solo quedan las suyas: «Solo quedan limpiezas tuyas. Las revisa otro administrador.» |
+| Error al cargar | Aviso `peligro` con «Volver a probar». |
+| Foto que no carga | Hueco con «No se ha podido cargar la foto» y «Reintentar» (el enlace firmado puede caducar: se vuelve a firmar). Igual dentro del diálogo de la foto grande. |
+| Otro admin la revisó antes | La base de datos lo rechaza: «Otro administrador ya la ha revisado.», se refresca la cola y se pasa a la siguiente. |
+| Error al aprobar o rechazar | Aviso `role="alert"` sobre la barra con el motivo; el comentario no se pierde. |
+| Sin conexión | Banda `aviso`; Aprobar y Rechazar desactivados con «Sin conexión». |
+| Tiempo real | Una limpieza nueva enviada entra en la lista sin recargar y el contador sube. |
+
+---
+
+## 5. Contador de pendientes
+
+- **Qué cuenta:** limpiezas `enviada` que el jefe **puede** revisar (no limpiadas por él). Así, si el único `admin` limpia un coche, no se queda con un contador que nunca baja. **[Alberto]** D4.
+- **Dónde:** en «Limpieza» de la barra de escritorio, en la pestaña «Limpieza» de la rejilla móvil y en «Revisar» de la subnavegación, con la pastilla en tinta del rol de administrador (11.3). En el aviso de Esta semana no hay pastilla: el número va en el texto («3 limpiezas por revisar»). Solo para `admin`.
+- **Formato:** número; «9+» a partir de 10. Oculto cuando es 0 (sin «0»).
+- **Tiempo real:** se recalcula con `RELEER` cuando cambia `limpiezas`.
+- **Accesibilidad:** el número forma parte del nombre accesible del enlace («Limpieza, 3 por revisar»). Sin `aria-live` en la barra: anunciar cada cambio en todas las pantallas del almacén sería ruido.
+
+---
+
+## 6. Historial de Limpieza (`/limpieza/historial`)
+
+**Objetivo:** responder «¿se limpió el Coche 2 el martes 1 y quién lo revisó?». Lo ven el jefe y el empleado.
+
+```
++-----------------------------------------------+
+| Historial de Limpieza                         |  h1
+| [ Todos los coches  v ] [ Diciembre 2026  v ] |  Select + Select
+| [Todo] [Aprobada] [Rechazada] [Enviada] [Pendiente]   chips de estado
+|                                               |
+| Martes 8 de diciembre                         |  h2 por cada martes
+| +-------------------------------------------+ |  (limpieza.historial.grupo)
+| | Coche 1                       [Aprobada]  | |
+| | Limpió: empleado de limpieza · 10:42      | |
+| | Revisó: jefe · 12:05                    v | |  Collapsible
+| |   - Enviada  8 dic 10:42  empleado        | |  eventos (limpieza_eventos)
+| |   - Aprobada 8 dic 12:05  jefe            | |
+| +-------------------------------------------+ |
+| | Coche 3                      [Rechazada]  | |
+| | «Los cristales siguen sucios»             | |
+| | ...                                       | |
+| +-------------------------------------------+ |
+|                                               |
+|                 [ Ver más ]                   |
++-----------------------------------------------+
+```
+
+- **Filtros:** coche (`Select`, incluye los dados de baja con la marca «de baja»), mes (`Select`, por defecto el mes en curso) y estado (chips como los de `Historial.tsx`). Los filtros se guardan en la dirección (`?coche=&mes=&estado=`) para que el botón atrás desde una ficha los conserve.
+- **Fila:** una por limpieza (coche y martes), con estado, quién limpió, quién revisó y el último comentario; se despliega para ver todos los eventos. «Ver la limpieza» abre la ficha en solo lectura (con fotos si no han caducado).
+- **Paginación:** «Ver más», como el historial del almacén.
+
+| Estado | Qué se ve |
+|---|---|
+| Cargando | `Loader2` centrado, como en el resto de Limpieza (11.1). «Ver más» lleva su propio `Loader2` mientras carga. |
+| Vacío sin filtros | «Todavía no hay limpiezas en el historial.» |
+| Vacío con filtros | «No hay limpiezas que coincidan con los filtros.» con «Quitar filtros». |
+| Error | Aviso `peligro` con «Volver a probar». |
+| Sin conexión | Banda `aviso`; lo ya cargado sigue visible. |
+
+---
+
+## 7. Gestión de coches y puntos (`/limpieza/gestion`, solo admin)
+
+**Objetivo:** cargar y mantener los coches reales y la checklist sin tocar código.
+
+Dos vistas con enlaces de segundo nivel (no `Tabs` de Radix, porque son rutas): «Coches» y «Puntos de limpieza». Acción principal de cada vista: «Añadir coche» o «Añadir punto».
+
+### 7.1 Coches
+
+```
++-----------------------------------------------+
+| Gestión de Limpieza                           |  h1
+| [ Coches ][ Puntos de limpieza ]              |
+|                             [ + Añadir coche ]|  Button lg
+| +-------------------------------------------+ |
+| | Coche 1   «C-01»            [^][v] [...]  | |  subir/bajar: botones 44 px
+| | Coche 2                     [^][v] [...]  | |  ... = DropdownMenu
+| | Coche 3                     [^][v] [...]  | |     Editar / Dar de baja
+| +-------------------------------------------+ |
+| De baja                                       |  h2 de grupo; fila atenuada
+| | Coche 6                            [...]  | |  como «Sin acceso» de Usuarios
+|                                               |     ... = Volver a dar de alta
++-----------------------------------------------+
+```
+
+- **Alta y edición:** `Dialog` como `DialogoPersona` de `Usuarios.tsx`: nombre (obligatorio), alias (opcional, inventado o interno; nunca matrículas reales en datos de prueba), notas. Errores con el mismo `Aviso`.
+- **Orden:** botones «Subir» y «Bajar» (accesibles con teclado y lector), no arrastrar. Nombre accesible: «Subir Coche 2».
+- **Dar de baja:** `AlertDialog` como «Quitar acceso»: «¿Dar de baja Coche 2? Deja de salir en las semanas siguientes. Su historial se conserva.» Si tiene una limpieza de esta semana sin enviar, se avisa: «La limpieza de este martes deja de salir en Esta semana.» (ver T3).
+
+### 7.2 Puntos de limpieza
+
+```
++-----------------------------------------------+
+| [ Coches ][ Puntos de limpieza ]              |
+| [ Comunes a todos los coches  v ]   [ + Añadir punto ]
+| +-------------------------------------------+ |
+| | Asientos             Pide foto [ off ]  ..| |  Switch, 44 px de objetivo
+| | Cristales            Pide foto [ on  ]  ..| |
+| | Suelo                Pide foto [ on  ]  ..| |
+| +-------------------------------------------+ |
++-----------------------------------------------+
+```
+
+- `Select` para elegir qué lista se edita: «Comunes a todos los coches» o un coche concreto (sus puntos propios; debajo, en gris y sin editar, los comunes que también le tocan, para que se vea la checklist completa de ese coche).
+- **Alta y edición:** `Dialog` con nombre, «¿Pide foto?» (`Switch`) y a qué se aplica (todos o un coche).
+- Cambiar «Pide foto» con el `Switch` se guarda al momento, con toast de confirmación.
+- Mismo patrón de orden y baja que los coches.
+- Aviso fijo en la vista: «Los cambios cuentan para las limpiezas que aún no se han enviado.» (una limpieza pendiente pasa a exigir un punto nuevo; las enviadas no cambian).
+
+### 7.3 Estados de Gestión
+
+| Estado | Qué se ve |
+|---|---|
+| Cargando | `Loader2` centrado. |
+| Vacío (sin coches) | «Todavía no hay coches.» con botón principal «Añadir el primer coche». |
+| Vacío (sin puntos) | «Este coche no tiene puntos propios. Le tocan los comunes.» o, en comunes, «Todavía no hay puntos. Sin puntos, los coches no se pueden marcar como limpios.» con «Añadir punto». |
+| Error al cargar | Aviso `peligro` con «Volver a probar». |
+| Error al guardar | `Aviso` dentro del diálogo; el formulario no se cierra ni se vacía. |
+| Sin conexión | Banda `aviso`; botones de añadir, editar y orden desactivados. |
+| Rol no admin | Redirige a `/limpieza`, como `Usuarios.tsx` hace con `/`. |
+
+---
+
+## 8. Requisitos transversales de móvil y accesibilidad
+
+Aplican a todas las pantallas anteriores (criterios de la fase 4 de la ficha).
+
+| Requisito | Cómo se cumple | Dónde ojo |
+|---|---|---|
+| Objetivos táctiles de 44 px | Acciones principales con botones de 44 px: `Button size="lg"` (h-11) solo en Limpieza o 44 px en toda la app, según decida Alberto (D10). Botones de icono con `h-11 w-11`. Casillas: toda la fila es la etiqueta. | `Button` por defecto mide 40 px (`h-10`) y `size="icon"` también: **no** sirven tal cual (11.7). La X de cierre de `Dialog` y `Sheet` es de 16 px y su texto oculto está en inglés («Close»): propuesta para toda la app en 11.8. |
+| Zonas seguras | Barras inferiores fijas con `padding-bottom: max(env(safe-area-inset-bottom), 12px)`. | Hoy `index.html` no tiene `viewport-fit=cover`, así que `env(safe-area-inset-*)` vale 0 en el iPhone: hay que añadirlo en la fase 4 y comprobar que la cabecera no queda bajo la muesca. |
+| `aria-live` | Una región `polite` por pantalla para guardados, subidas, progreso y cambios en tiempo real. Errores con `role="alert"`. | No anunciar el contador global. Agrupar anuncios (un mensaje por acción, no uno por re-render). |
+| Escape y foco | Diálogos con `Dialog` y `AlertDialog` de Radix: Escape cierra y el foco vuelve al botón que los abrió. Al cambiar de ruta, el foco va al h1 (`tabIndex={-1}`). Al volver de una ficha, el foco vuelve a la fila de ese coche (id en el `state` de la navegación). Al cerrar la foto grande, el foco vuelve a la foto que la abrió, aunque se haya pasado a otra con las flechas. | Un `Dialog` abierto desde un `DropdownMenuItem` puede no devolver bien el foco (pasa ya en Usuarios): abrirlo tras cerrar el menú. |
+| Aviso al salir con cambios sin guardar | Sección 3.5. | Trampa T1. |
+| Foco visible y contraste AA | Anillo `ring` actual. Distintivos de estado con texto, no solo color (11.2). | Contrastes medidos en 11.2 y 11.9; D7 a D9 son para toda la app o no se aplican. |
+| Nombres accesibles | Botones de foto con el punto: «Hacer foto de Cristales», «Repetir foto de Suelo». Casillas con el nombre del punto. Miniaturas con `alt`. | `redactor-ux`. |
+| Movimiento reducido | Paso automático entre revisiones y despliegues sin animación si `prefers-reduced-motion`. | |
+| Sin conexión | `navigator.onLine` y eventos `online`/`offline` (el indicador de `useConexionTiempoReal` mide el canal de tiempo real, no la red). | La app no tiene service worker: si se abre sin red no carga. Fuera de alcance; solo se cubre perder la red con la app ya abierta. |
+| Barra inferior fija sin tapar el foco | En la ficha y en la revisión, el contenedor que hace scroll lleva `scroll-padding-bottom` del alto de la barra (por ejemplo `scroll-pb-36`, junto al `pb-32` de 11.5). Así, al tabular o al saltar a un error, el elemento con foco no queda debajo de la barra (WCAG 2.2, 2.4.11). | Si el scroll es el del documento, la clase va en `html` mientras esa pantalla está abierta. Se comprueba tabulando hasta el último punto a 375 px. |
+| Fechas y horas (fase 4) | Formatear siempre con `Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Amsterdam', … })`. `semana` (tipo `date`) es una fecha de calendario: se parte en año, mes y día y no se pasa por UTC (**nada** de `new Date('2026-12-08')`, que en el navegador puede caer en el lunes). «Hoy» y «retrasada» se calculan en `Europe/Amsterdam`, igual que la migración (`(now() AT TIME ZONE 'Europe/Amsterdam')::date`, `20261208000000_limpieza.sql:599`). | Tests en `src/limpieza/modelo.ts` con un martes cerca de medianoche y con el cambio de hora. Formato de los textos («hoy a las 10:42», fecha en lugar de «ayer»): TEXTOS §0. |
+
+### Componentes que se reutilizan (sin crear nuevos)
+
+Las clases exactas de cada pieza están en 11.1.
+
+| Necesidad | Componente existente |
+|---|---|
+| Listas de coches y de puntos | `ul.divide-y overflow-hidden rounded-xl border` con las filas de `Usuarios.tsx` (11.4). Sin `Card` ni tarjetas sueltas |
+| Progreso | `ui/progress` |
+| Casillas | `ui/checkbox` dentro de `label` |
+| Distintivos de estado | `span` con las clases de `RolYEstado` de `Usuarios.tsx` (11.2). Sin `ui/badge`: ninguna pantalla lo usa |
+| Diálogos | `ui/dialog`, `ui/alert-dialog` |
+| Comentario de rechazo | `ui/textarea` + `ui/label` |
+| Foto grande | `ui/dialog` con la forma de la ventana de zona (`Paneles.tsx`) y `Button variant="outline"` para anterior y siguiente (4.2 y 11.6). Sin `ui/carousel` y sin zoom propio |
+| Filtros | `ui/select` y chips de `Historial.tsx` |
+| Eventos desplegables | `ui/collapsible` |
+| Interruptor «Pide foto» | `ui/switch` |
+| Menú de cada fila | `ui/dropdown-menu` |
+| Carga | `Loader2` en listas y pantallas, como Usuarios; `ui/skeleton` solo en los huecos de foto |
+| Avisos | `Aviso` de `Usuarios.tsx` (conviene sacarlo a un componente común) y `toast` de `sonner` |
+| Pantalla de aviso a pantalla completa | `Marco` de `PantallaEntrada.tsx` |
+| Subnavegación de Limpieza | El `Enlace` de `BarraSuperior.tsx` repetido en una fila (11.5) |
+| Contador | La pastilla en tinta del rol de administrador de `Usuarios.tsx` (11.3) |
+
+No hace falta ninguna pieza nueva del sistema de diseño: ni fuentes, ni tokens, ni componentes de `ui/`. La subnavegación y el contador se montan con piezas que ya existen.
+
+### Trampas para quien implemente
+
+- **T1. Botón atrás sin `useBlocker`.** La app usa `BrowserRouter` (React Router 6.30); `useBlocker` solo funciona con un router de datos (`createBrowserRouter`). Opciones: (a) mover a `createBrowserRouter` en la fase 3 (decide `arquitecto-frontend`) o (b) no bloquear el atrás y confiar en que las operaciones en curso viven en `useLimpieza.ts` y terminan solas. Recomiendo (b) en la fase 4 y valorar (a) si se ve que hace falta.
+- **T2. Fotos huérfanas. Resuelta en la fase 2** (`supabase/migrations/20261208000000_limpieza.sql:646-705`). «Repetir foto» sigue dejando la anterior en el bucket, pero la política «Subir fotos de limpieza» exige que la ruta empiece por la carpeta `<limpieza_id>/` y `fotos_caducadas()` devuelve todos los objetos de esa carpeta, también las fotos repetidas que ya no apunta ninguna fila. Para la app: subir siempre a `<limpieza_id>/…`; si no, la subida falla.
+- **T3. Coche dado de baja con limpieza sin enviar.** `preparar_semana()` deja de crear filas, pero la de este martes sigue `pendiente` y, pasado el martes, saldría como «retrasada» para siempre. Propuesta: Esta semana y el contador ignoran limpiezas de coches inactivos; el historial las sigue mostrando.
+- **T4. Puntos cambiados con limpiezas abiertas.** La completitud se calcula con los puntos activos en el momento de enviar. Un punto dado de baja con resultado guardado se sigue mostrando en la revisión, marcado «punto ya no activo».
+- **T5. «Suya» incluye `limpiado_por` vacío.** Antes del primer envío, cualquier `admin` puede marcar puntos de una limpieza que está haciendo el empleado. No es un fallo de permisos, pero la ficha debe reflejar los cambios ajenos en tiempo real para que no se pisen.
+- **T6. Logo y menú para el rol `limpieza`.** `MenuGeneral` usa `ROLES[perfil.rol]`: sin el texto de `limpieza` en `ROLES` (fase 3), el menú se rompe al abrirlo.
+
+---
+
+## 9. Para `redactor-ux` y `disenador-ui`
+
+### Para `redactor-ux` (D.2, `docs/limpieza/TEXTOS.md`)
+
+**Navegación**
+- Nombre del apartado en barra y pestaña («Limpieza») y nombre accesible con contador («Limpieza, N por revisar»).
+- Entradas de la subnavegación (4 columnas de unos 94 px a 375 px; resuelto en TEXTOS, sección 13, nota 2): Esta semana, Revisar, Historial, Gestión; y las de Gestión: Coches, Puntos de limpieza.
+- «Exportar» como opción del menú ☰ en el móvil.
+- Nombre accesible del logo para el rol `limpieza`.
+- Texto de `ROLES.limpieza` (nombre y qué puede hacer) para Usuarios y el menú.
+- Pantalla «Limpieza no está disponible»: título, explicación y Salir.
+
+**Esta semana**
+- Título con fecha del martes, resumen «N de M coches limpios», cabeceras de grupo (Por hacer, Enviadas, Aprobadas), aviso del jefe «N por revisar».
+- Línea de cada fila de coche («tarjeta» en las claves): progreso «N de M hechos», fecha de semana pasada, «Enviada hoy a las 10:42», llamada en rechazadas («Corregir»), nombre accesible completo de la fila.
+- Estados: cargando, sin coches (empleado y admin), todo limpio, error al cargar, semana sin preparar, sin conexión, anuncios en tiempo real.
+
+**Ficha del coche**
+- Volver, banda de rechazo (introducción y llamada a corregir), banda de enviada, banda de aprobada, banda de solo lectura (no es suya), «pide foto».
+- Botones: «Hacer foto de X», «Repetir foto de X», «Reintentar», «Marcar como limpio», «Enviando…».
+- Línea de «Falta: …» (con plural y con mezcla de casillas y fotos), «Guardando…», «Sin conexión».
+- Estados de foto: subiendo, no se ha subido, formato no válido, foto borrada a los 90 días.
+- Toast de envío y anuncios de `aria-live` (guardado, foto guardada, error).
+- Diálogo de salida con cambios sin guardar (título, texto, Seguir editando, Salir sin guardar).
+- Errores de la base de datos traducidos: falta un punto o una foto; la limpieza ya no está pendiente ni rechazada; no es tuya; sin permiso; foto demasiado grande (más de 10 MB) o de tipo no admitido; sin conexión; error desconocido.
+
+**Revisión**
+- Título de la cola, grupo «las tuyas», contador «1 de 3», línea de quién limpió y cuándo.
+- Botones Aprobar y Rechazar; texto de desactivado «La limpiaste tú…»; toasts de aprobado y devuelto; texto de «Deshacer» si se elige la opción D3-b.
+- Diálogo de rechazo: título, descripción, etiqueta, ayuda de campo vacío, Cancelar, Rechazar.
+- `alt` de las fotos grandes; nombre accesible del botón de cada foto («Ampliar la foto de X»); en el diálogo de la foto grande, el título (el punto), la posición («Foto 1 de 3») y los nombres accesibles de «Foto anterior» y «Foto siguiente». Sin textos de zoom ni de carrusel (4.2).
+- Estados: vacío, solo quedan las tuyas, foto que no carga, otro administrador ya la revisó, sin conexión.
+- Errores traducidos: revisar la propia; ya no está enviada; rechazar sin comentario.
+
+**Historial**
+- Título, filtros (todos los coches, meses, chips de estado), «de baja», «Limpió», «Revisó», nombres de acciones de evento (Enviada, Aprobada, Rechazada), «Ver la limpieza», «Ver más», «Quitar filtros», estados vacío con y sin filtros, error.
+
+**Gestión**
+- Títulos de vistas, «Añadir coche», «Añadir punto», campos del diálogo (nombre, alias, notas, pide foto, a qué se aplica), «Subir/Bajar X», «Editar», «Dar de baja», «Volver a dar de alta», confirmación de baja (con el caso de limpieza abierta), aviso «Los cambios cuentan para…», estados vacíos, toasts de guardado, errores de validación.
+
+**Comunes**
+- Texto oculto en inglés «Close» de `Dialog` y `Sheet` → «Cerrar» (afecta a toda la app; ver 11.8).
+
+### Para `disenador-ui` (D.3, sección propia en este archivo)
+
+Atendido en la sección 11 (revisada el 2026-12-09). Esta lista es el encargo original; donde no coincida con la 11, manda la 11: distintivos con las clases de Usuarios y no con `Badge`, enviada en tinta y sin color nuevo, filas de lista y no tarjetas, y foto grande en un `Dialog` sin carrusel.
+
+- **Distintivos de estado** para pendiente, enviada, aprobada, rechazada y «retrasada» (solo con pendiente o rechazada, nunca con enviada). Claro y oscuro, contraste AA, con texto siempre (no solo color).
+- **Contador:** distintivo con número sobre el icono de la barra (visible también sin etiqueta entre `sm` y `md`), sobre la pestaña móvil y en la subnavegación; formato «9+».
+- **Subnavegación de Limpieza:** estilo de los enlaces de 2 y 4 columnas, estado activo coherente con la raya lima de la barra o con los chips del historial.
+- **Fila de coche** de Esta semana y de la cola: jerarquía nombre, distintivo, progreso y comentario de rechazo.
+- **Fila de punto** de la ficha: casilla de fila completa, punto con foto (sin hacer, subiendo, error, hecho con miniatura), «pide foto».
+- **Barra inferior fija** (ficha y revisión) con zona segura y la línea de «Falta».
+- **Bandas de estado** de la ficha (rechazada con comentario, enviada, aprobada, solo lectura).
+- **Foto grande** de la revisión (relación 4:3, fondo, hueco de carga) y el **diálogo** donde se abre en grande, con el `Dialog` de la app (4.2).
+- **Banda de sin conexión**, común a todas las pantallas de Limpieza.
+- Botón de cierre de `Dialog` y `Sheet` a 44 px (afecta a toda la app; propuesta en 11.8).
+
+---
+
+## 10. Decisiones para el visto bueno de Alberto
+
+| # | Decisión | Propuesta | Alternativa |
+|---|---|---|---|
+| D1 | Móvil del administrador: Limpieza en la rejilla de 5 | Limpieza sustituye a Exportar; Exportar pasa al menú ☰ (solo móvil). `equipo` no cambia. | Rejilla de 6 columnas. |
+| D2 | Menú ☰ del empleado | Tema, instalar, Salir **y «Cambiar mi contraseña»** (la ficha dice solo tema, instalar y salir). | Quitar también cambiar contraseña: tendría que pedírsela al jefe. |
+| D3 | Confirmar al aprobar (aprobar es definitivo, propuesta aún por confirmar en la ficha) | (b) Aprobar sin diálogo y con «Deshacer» 5 segundos en el toast: la escritura se hace al acabar ese tiempo. | (a) Diálogo de confirmación en cada aprobación (un toque más por coche). (c) Sin confirmación ni deshacer. |
+| D4 | Qué cuenta el contador | Solo las enviadas que ese jefe puede revisar (no las suyas). | Todas las enviadas. |
+| D5 | Enviar sin confirmación | «Marcar como limpio» envía directamente; si algo está mal, el jefe la devuelve. | Diálogo «¿Enviar Coche 3 al jefe?». |
+| D6 | Coches dados de baja con limpieza sin enviar (T3) | Dejan de salir en Esta semana y en el contador; quedan en el historial. | Siguen saliendo con la marca «de baja» hasta que alguien los envíe. |
+| D10 | Botones de 44 px (criterio de la fase 4; 11.7) | (b) 44 px en toda la app, en un cambio aparte de Limpieza, para que ningún apartado tenga botones de otra altura. | (a) `Button size="lg"` (44 px) solo en Limpieza: más rápido, pero Limpieza mediría distinto que el resto. |
+
+---
+
+## 11. Aspecto visual (disenador-ui)
+
+Paso D.3. Lo escribió `disenador-ui` el 2026-12-08 y lo revisó el 2026-12-09, a petición de Alberto: **Limpieza es un apartado más de Verdnatura**, con la misma tipografía, los mismos componentes y el mismo estilo. Todo lo que hay aquí sale de lo que ya existe en `src/index.css`, `tailwind.config.ts`, `src/components/ui/`, `BarraSuperior.tsx`, `MenuGeneral.tsx` y las pantallas de Artículos, Nave, Historial, Usuarios y Exportar. Cada pieza dice de dónde se copia. No hay fuentes, tamaños, tokens ni componentes nuevos; las tres excepciones (11.3, 11.7 y 11.8) van justificadas. Es especificación: no cambia código. Los textos son los de `docs/limpieza/TEXTOS.md`.
+
+Contrastes calculados con la fórmula de WCAG 2.1 sobre los valores HSL de `src/index.css` (texto: 4,5:1 como mínimo).
+
+### 11.1 Elemento de Limpieza → equivalente que ya existe
+
+**Tipografía.** Poppins, la única familia (`tailwind.config.ts`), con el `letter-spacing: 0.015em` del `body`. Limpieza usa solo los tamaños y pesos que ya usan esas pantallas:
+
+| Tamaño | Dónde se usa hoy | En Limpieza |
+|---|---|---|
+| `text-2xl font-bold` | h1 de Artículos, Historial y Usuarios | h1 de cada pantalla |
+| tamaño base `font-medium` | nombre en la fila de Usuarios | nombre del coche y del punto |
+| `text-sm` | subtítulos, avisos, líneas secundarias, botones, chips | lo mismo |
+| `text-sm font-semibold text-muted-foreground` | h2 «Sin acceso» de Usuarios | cabeceras de grupo |
+| `text-xs font-semibold` | distintivos de rol y «Sin acceso» de Usuarios | distintivos de estado |
+| `text-[11px] font-semibold` | pastilla «Tú» de Usuarios, rol del menú, pestañas móviles | contador |
+| `text-[13px] font-semibold tracking-[0.06em]` | enlaces de la barra | subnavegación de Limpieza |
+
+**Piezas:**
+
+| Elemento de Limpieza | Equivalente en la app | Clases |
+|---|---|---|
+| Página | Usuarios:443, Historial:53 | `BarraSuperior className="sticky top-0"` + `main.mx-auto max-w-3xl space-y-5 px-4 py-5 sm:py-6` |
+| Título de página | Artículos:88, Historial:54, Usuarios:446 | `h1.text-2xl font-bold` |
+| Subtítulo | Artículos:89, Usuarios:447 | `p.text-sm text-muted-foreground`, junto al h1 dentro de `div.space-y-1` |
+| Título con acción («Añadir coche», «Añadir punto») | Usuarios:444-452 | `div.flex flex-wrap items-end justify-between gap-3` + `Button className="gap-2"` con icono `h-4 w-4` |
+| Cabecera de grupo (Por hacer, Enviadas, Aprobadas, Las tuyas, De baja) | Usuarios:473-476 | `section.space-y-2` + `h2.text-sm font-semibold text-muted-foreground` |
+| Lista (coches, cola, gestión, puntos) | Usuarios:471 | `ul.divide-y overflow-hidden rounded-xl border` |
+| Fila de coche (lo que D.1 llama «tarjeta») | fila de Usuarios:329-345 | ver 11.4 |
+| Fila de punto de la ficha | la misma fila de Usuarios | ver 11.4 |
+| Fila de coche de baja (Gestión) | fila «Sin acceso» de Usuarios:329 | `bg-muted/40` y nombre en `text-muted-foreground`, dentro del grupo «De baja» |
+| Eventos del historial de Limpieza | `ListaHistorial` | la misma forma: `h3` por día, `ol.divide-y rounded-lg border bg-card`, círculo `h-8 w-8 bg-muted text-muted-foreground` con icono `h-4 w-4` |
+| Filtros del historial | Chip de Artículos:18, chips de Historial:85 | `rounded-full border px-3 py-1 text-sm`; activo `border-primary bg-primary text-primary-foreground`; inactivo `bg-card hover:bg-accent` |
+| Botón principal | `ui/button` por defecto | `Button` (lima), a 44 px según D10 (11.7) |
+| Botón secundario | Cancelar de Usuarios:229 | `Button variant="outline"` |
+| Botón de icono (menú «...», Subir, Bajar) | Usuarios:349 | `Button variant="ghost" size="icon"` con `className="h-11 w-11"` (Usuarios lo ajusta igual, a `h-9 w-9`) |
+| Menú de cada fila | Usuarios:347-367 | `DropdownMenu`, `DropdownMenuItem className="gap-2"` con icono `h-4 w-4`; «Dar de baja» en `text-peligro-texto focus:text-peligro-texto`, como «Quitar acceso» |
+| Distintivo de estado | rol y «Sin acceso» de Usuarios:378-393 | ver 11.2 |
+| Aviso de error | `Aviso` de Usuarios:44 | `p role="alert"` `rounded-lg border border-peligro-borde bg-peligro-suave px-3 py-2 text-sm text-peligro-texto` |
+| Aviso con acción («N limpiezas por revisar») | aviso «sin ubicar» de Artículos:95 | ver 11.5 |
+| Bandas de estado de la ficha | aviso de Artículos:95 y caja de Usuarios:104 | ver 11.5 |
+| Banda de sin conexión | fila «Sin ubicar» de Paneles:364 | ver 11.5 |
+| Diálogo (rechazar, alta y edición de coche y punto) | `DialogoPersona` de Usuarios, `DialogoExportar` | `DialogContent className="max-w-md"`, `DialogHeader`, `DialogTitle`, `DialogDescription`, `Label` y campo, `Aviso` y `DialogFooter` con Cancelar (`outline`) y la acción |
+| Confirmación (dar de baja, salir sin guardar) | «Quitar acceso» de Usuarios:485 | `AlertDialog` tal cual |
+| Estado vacío | Artículos:142, Historial:111 | `div.rounded-xl border border-dashed p-8 text-center text-muted-foreground` + icono `mx-auto mb-2 h-8 w-8` (`Car` en Esta semana y Gestión, `ClipboardCheck` en la cola, `History` en el historial) y, si hay acción, el botón debajo |
+| Cargando | Usuarios:463 | `div.flex justify-center py-10` + `Loader2 h-5 w-5 animate-spin text-muted-foreground` |
+| «Ver más» | Historial:117 | `Button variant="outline"` centrado, con `Loader2 h-4 w-4 animate-spin` mientras carga |
+| Pie de acciones | FichaArticulo:540, Paneles:289 | `flex gap-2 border-t px-5 py-3`, fijo abajo (11.5) |
+| Foto grande | foto principal de FichaArticulo:255 | ver 11.6 |
+| Diálogo de la foto grande | ventana de zona, Paneles:202-300 | ver 11.6 |
+| Miniatura | miniaturas de FichaArticulo:270 | `h-16 w-16 overflow-hidden rounded-md border bg-white` + `img.h-full w-full object-contain` con `width={64} height={64}` (reserva el hueco y no salta la fila) |
+| Hueco sin foto (borrada, no carga) | hueco «Haz o sube una foto» de FichaArticulo:262 | `rounded-lg border-2 border-dashed text-muted-foreground`, icono `h-8 w-8` y `text-sm` |
+| Progreso | `ui/progress` | tal cual |
+| Casilla | `ui/checkbox` | tal cual (`h-4 w-4`); el objetivo táctil es la fila |
+| Interruptor «Pide foto» | `ui/switch` | tal cual, dentro de un `label` que ocupa la fila |
+| Avisos breves | `sonner` | tal cual |
+
+### 11.2 Distintivos de estado
+
+Mismo patrón que los distintivos de Usuarios (`RolYEstado`, Usuarios:378-393): `span` con `inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold` e icono `h-3 w-3` (como `ShieldCheck` en el rol de administrador). Sin borde, como todos los distintivos de la app. **No se usa `ui/badge`:** ninguna pantalla lo usa y sus variantes (lima con texto blanco, `div`, anillo de foco) no se parecen a los distintivos que se ven en la app.
+
+| Estado (texto de TEXTOS) | Clases, copiadas de | Contraste claro | Contraste oscuro | Icono lucide-react |
+|---|---|---|---|---|
+| Pendiente | `bg-muted text-foreground` (rol «Equipo», Usuarios:383) | 16,38:1 | 15,05:1 | `CircleDashed` |
+| Enviada | `bg-marca-tinta text-white dark:bg-white dark:text-marca-tinta` (rol «Administrador», Usuarios:383) | 17,49:1 | 17,49:1 | `Send` |
+| Aprobada | `bg-correcto-suave text-correcto-texto` («Con stock», `src/articulos/modelo.ts:75`) | 4,63:1 | 9,96:1 | `CircleCheck` |
+| Rechazada | `bg-peligro-suave text-peligro-texto` («Sin acceso», Usuarios:392; «Bajo mínimo») | 7,61:1 | 10,20:1 | `CircleX` |
+| Retrasada | `bg-aviso-suave text-aviso-texto` (chip «Sin ubicar», Artículos:30) | 8,89:1 | 12,94:1 | `ClockAlert` |
+| Tuya (cola de revisión) | igual que Pendiente | 16,38:1 | 15,05:1 | `UserRound` |
+
+- **Enviada en tinta.** Es el único estilo de distintivo que ya existe y no es ni neutro ni de alerta, y en la app ya significa «administrador». Una enviada está esperando al administrador: no hace falta un color nuevo.
+- **El estado nunca va solo en color:** siempre lleva la palabra. El icono va además, con `aria-hidden`, como `ShieldCheck`. El estado se lee en el nombre accesible de la fila (`limpieza.tarjeta.aria`).
+- **«Retrasada» solo en pendientes y rechazadas**, nunca en enviadas (FICHA §4 y TEXTOS §13, nota 1). Si salen dos, el orden es «Rechazada» y después «Retrasada».
+- El error de subida de una foto usa `CircleAlert`, no `CircleX`, para no confundirlo con «Rechazada».
+- El mapa vive en `src/limpieza/modelo.ts` con la forma de `ESTADOS` de artículos: `{ nombre, clase, icono }` por estado.
+
+### 11.3 Contador de pendientes de revisar
+
+Hoy no hay contador en la app. Lo más parecido, el número dentro de los chips de Artículos (`<span className="opacity-70">`), no sirve: entre `sm` y `md` la barra solo enseña el icono, y en la pestaña móvil no cabe texto al lado. Por eso se reutiliza la pastilla en tinta del rol de administrador (el contador solo lo ve el administrador):
+
+`rounded-full bg-marca-tinta px-1.5 py-0.5 text-[11px] font-semibold leading-none tabular-nums text-white dark:bg-white dark:text-marca-tinta` (17,49:1).
+
+| Dónde | Posición |
+|---|---|
+| Barra de escritorio, `Enlace` «Limpieza» | En línea, detrás de la etiqueta (el `gap-2` ya existe): icono, «Limpieza», pastilla. Entre `sm` y `md`, icono y pastilla |
+| Pestaña móvil «Limpieza» | Sobre el círculo del icono: el `span` del círculo pasa a `relative` y la pastilla va `absolute -right-2 -top-1`. Es la única posición nueva y se justifica porque la columna mide unos 75 px y no cabe nada al lado de la etiqueta |
+| Subnavegación «Revisar» | En línea, detrás de la palabra |
+| Aviso de Esta semana | Sin pastilla: el número va en el texto («3 limpiezas por revisar») |
+
+- Formato: hasta 9 y «9+» desde 10 (`limpieza.contador`). Con 0 no se pinta.
+- Accesibilidad: la pastilla lleva `aria-hidden="true"` y el número va en el nombre del enlace (`limpieza.nav.apartado.aria`: «Limpieza, 3 por revisar»). Sin `aria-live` (§5).
+
+### 11.4 Filas: coche y punto
+
+**Fila de coche** (Esta semana, cola de revisión), igual que la de Usuarios:329-345. Toda la fila es un enlace:
+
+```
+| (o)  Coche 3  [x Rechazada] [reloj Retrasada]          > |   círculo h-10, nombre font-medium y distintivos en línea
+|      «Los cristales siguen sucios»                       |   solo en rechazadas
+|      5 de 5 hechos · Corregir                            |   text-sm text-muted-foreground
+```
+
+- `li > Link` con `flex items-center gap-3 px-4 py-3 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`. El anillo va hacia dentro porque la lista tiene `overflow-hidden`; el fondo al pasar el ratón es el de los chips y los botones `outline`.
+- Círculo: `flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground` con `Car h-4 w-4` (avatar de Usuarios con el gris del icono de `ListaHistorial`).
+- Nombre y distintivos: `p.flex flex-wrap items-center gap-x-2 gap-y-0.5 font-medium`, exactamente como el nombre y «Tú» de Usuarios:340.
+- Comentario de rechazo: `text-sm text-peligro-texto line-clamp-2`, entre comillas angulares.
+- Línea secundaria: `text-sm text-muted-foreground`.
+- A la derecha, `ChevronRight h-4 w-4 shrink-0 text-muted-foreground`.
+- Alto: 64 px como mínimo (12 + 40 + 12), lo que pide D.1.
+
+**Fila de punto** (ficha), en la misma lista de Usuarios, con `li.flex flex-wrap items-center gap-3 px-4 py-3`:
+
+| Fila | Aspecto |
+|---|---|
+| Sin foto | `li > label` y el `label` ocupa todo el ancho y el alto de la fila (`flex w-full items-center gap-3`, con el `px-4 py-3` pasado del `li` al `label`). Un `li` no puede ser un `label`: el `ul` solo admite `li` como hijos. A la izquierda, un hueco `h-8 w-8` con la `Checkbox` centrada; nombre `font-medium`. Alto: 56 px. Hecho: la casilla marcada; el nombre no se tacha |
+| Con foto, sin hacer | Nombre y debajo «Pide foto» (`text-sm text-muted-foreground`). `Button variant="outline" size="lg"` con `Camera` a la derecha; si no cabe a 375 px, baja a otra línea a todo el ancho (`basis-full sm:basis-auto`) |
+| Subiendo | Miniatura local (11.1) con `opacity-60`, `Loader2 h-4 w-4 animate-spin` y «Subiendo foto…» en `text-sm text-muted-foreground` |
+| Error al subir | `CircleAlert h-4 w-4` y el texto en `text-sm text-peligro-texto`; `Button variant="outline" size="lg"` «Reintentar» |
+| Hecho | Miniatura de FichaArticulo (`h-16 w-16`, abre la foto) en lugar del hueco de la casilla, y `Button variant="outline" size="lg"` «Repetir foto» |
+| Foto borrada (fase 6) | Hueco `h-16 w-16 rounded-md border-2 border-dashed` con `ImageOff h-4 w-4` y el texto de TEXTOS |
+
+### 11.5 Avisos, bandas, pie fijo y subnavegación
+
+**Aviso «N limpiezas por revisar»** (solo administrador, Esta semana): la estructura del aviso «sin ubicar» de Artículos:95, como `Link` y en neutro, porque no es un problema: `flex w-full items-center gap-3 rounded-xl border bg-muted/40 p-3 text-left text-sm`, `ClipboardCheck h-4 w-4 shrink-0`, texto `flex-1` y «Ir a revisar» (`limpieza.semana.aviso_revisar.boton`) en `font-semibold underline-offset-2 hover:underline`.
+
+**Bandas de la ficha:** la misma estructura en un `div` (`role="note"` en la de rechazo): `flex items-start gap-3 rounded-xl border p-3 text-sm` con el icono `h-4 w-4 shrink-0 mt-0.5`.
+
+| Banda | Colores (de dónde) | Icono |
+|---|---|---|
+| Rechazada | `border-peligro-borde bg-peligro-suave text-peligro-texto` (`Aviso`); el comentario en `font-semibold` | `CircleX` |
+| Enviada | `bg-muted/40` (caja de Usuarios:104; TEXTOS la pide neutra) | `Send` |
+| Aprobada | `border-correcto-borde bg-correcto-suave text-correcto-texto` (tokens existentes) | `CircleCheck` |
+| Solo lectura (no es suya) | `bg-muted/40` | `Lock` |
+
+**Banda de sin conexión** (todas las pantallas de Limpieza): la fila «Sin ubicar» de Paneles:364, a todo el ancho bajo la cabecera, `flex items-center gap-2.5 border-b border-aviso-borde bg-aviso-suave px-4 py-2 text-sm text-aviso-texto` con `WifiOff h-4 w-4 shrink-0`.
+
+**Pie fijo** (ficha y revisión): el pie de FichaArticulo:540 (`flex gap-2 border-t px-5 py-3`) fijado abajo, con `fixed inset-x-0 bottom-0 z-20 bg-card pb-[max(env(safe-area-inset-bottom),12px)]` y el contenido dentro de `mx-auto w-full max-w-3xl`. La página lleva `pb-32` para que la última fila no quede tapada, y el contenedor que hace scroll lleva `scroll-pb-36` para que la barra tampoco tape el elemento con foco al tabular (§8).
+- Ficha: encima del botón, la línea «Falta: …» en `text-sm text-muted-foreground`; debajo, `Button size="lg" className="w-full"`.
+- Revisión: «Rechazar» `Button variant="outline" size="lg" className="flex-1"` y «Aprobar» `Button size="lg" className="flex-[2]"`. El rojo relleno (`destructive`) se queda para el botón final del diálogo de rechazo, como en las confirmaciones de Usuarios.
+- Sin `viewport-fit=cover` en `index.html`, `env(safe-area-inset-bottom)` vale 0 (§8). El `max(…, 12px)` deja el margen mientras tanto.
+
+**Subnavegación de Limpieza:** es el `Enlace` de `BarraSuperior.tsx` repetido en una fila. `nav.grid grid-cols-2|4 border-b`; cada enlace `relative flex h-11 items-center justify-center gap-2 font-semibold`:
+- Activo: `text-foreground` y la raya de la barra, `absolute inset-x-2.5 bottom-0 h-[3px] rounded-t-full bg-primary`.
+- Inactivo: `text-marca-gris hover:text-foreground dark:text-muted-foreground dark:hover:text-foreground`.
+- Tamaño de letra: desde `sm`, el de la barra (`text-[13px] tracking-[0.06em]`); por debajo de `sm`, el de las pestañas móviles (`text-[11px] tracking-[0.02em]`), porque a 375 px cada una de las 4 columnas mide unos 94 px y «Esta semana» (11 caracteres) a 13 px no cabe. Si tampoco cabe a 11 px, va en dos líneas sin acortarla (TEXTOS, sección 13, nota 2). Se comprueba a 375 px en la fase 3.
+
+### 11.6 Foto grande en la revisión
+
+- Es la foto principal de la ficha de artículo (FichaArticulo:255): `div.overflow-hidden rounded-lg border bg-white` con `img.aspect-[4/3] w-full object-contain`. Con `object-contain` el jefe ve la foto entera, sin recortes. El fondo blanco es el mismo que el de las fotos de artículos, también en oscuro.
+- Una columna, al ancho del contenido (`max-w-3xl`, unos 740 px en escritorio y todo el ancho en el móvil). Encima de cada foto, el nombre del punto como h2 de grupo (`text-sm font-semibold text-muted-foreground`). Lleva `width={1600} height={1200}`, `decoding="async"` y `loading="lazy"` salvo la primera.
+- **La foto es un `button`** (todo el hueco), con `cursor-zoom-in` y el anillo de foco de los botones (`focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2`). Sin icono encima. Nombre accesible: `limpieza.foto.ampliar`.
+- **Al tocarla se abre dentro de la app** (decisión del director, 2026-12-09: no se abre el original en otra pestaña porque saca al usuario de la app). Es el `Dialog` de `ui/dialog` con la forma de la ventana de zona (Paneles:202-300), sin carrusel y sin zoom propio:
+  - `DialogContent className="flex max-h-[92dvh] w-[calc(100vw-1rem)] max-w-3xl flex-col gap-0 overflow-hidden rounded-xl p-0 sm:max-h-[88dvh] [&>button:last-child]:right-3 [&>button:last-child]:top-3"`: las clases de Paneles:205-206 con el ancho de las páginas de Limpieza (`max-w-3xl`) en lugar de `max-w-4xl`.
+  - Cabecera, la de Paneles:218: `header.border-b px-5 pb-3 pt-4`. Dentro, `DialogTitle` **visible** con el nombre del punto, en `text-xl font-semibold` y con `pr-8` para no chocar con la X (Paneles:219; `pr-14` si se aplica 11.8). Debajo, si hay más de una foto, `DialogDescription` con «Foto 1 de 3» en `mt-0.5 text-xs text-muted-foreground` (la línea de datos de Paneles:233). Con una sola foto, `aria-describedby={undefined}` en `DialogContent`.
+  - Foto: `div.flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-white` + `img.max-h-[70dvh] w-full object-contain`. Con `object-contain` se ve entera y, sin el marco 4:3 de la página, una foto vertical del móvil gana alto. Fondo blanco, como en la página y en las fotos de artículos, también en oscuro. Se comprueba con `estudio:prueba-navegador` a 375 px, con el móvil en horizontal (que el pie no quede tapado) y en escritorio.
+  - Pie, el de Paneles:289: `footer.flex items-center justify-between gap-2 border-t px-5 py-3` con dos `Button variant="outline" size="icon" className="h-11 w-11"`: `ChevronLeft h-4 w-4` («Foto anterior») y `ChevronRight h-4 w-4` («Foto siguiente»). Desactivados en la primera y en la última foto. Las flechas ← y → del teclado hacen lo mismo (un `onKeyDown` en `DialogContent`). Con una sola foto no hay pie.
+  - Cierre: la X de los diálogos de la app (la de `ui/dialog`, con el tamaño de 11.8 si se aplica), Escape o tocar fuera. El foco vuelve a la foto que lo abrió.
+  - Lo mismo abre la miniatura de la ficha (11.4), con una sola foto.
+  - Ampliar más: el zoom con dos dedos del móvil sigue funcionando (el `viewport` de `index.html:5` no lo bloquea). No se añade zoom propio.
+- Cargando: `ui/skeleton` con `className="aspect-[4/3] w-full rounded-lg"`, para que la página no salte. Dentro del diálogo, el mismo `ui/skeleton` en el hueco de la foto.
+- Error de carga o foto borrada: el hueco de FichaArticulo:262 (`aspect-[4/3] rounded-lg border-2 border-dashed text-muted-foreground`) con `ImageOff h-8 w-8` y el texto. Si es un error, debajo `Button variant="outline" size="lg"` «Reintentar». Igual dentro del diálogo.
+- Textos: `limpieza.revision.foto.alt` (alt), `limpieza.foto.ampliar` (botón de la foto en la revisión y de la miniatura en la ficha), `limpieza.revision.visor.anterior` y `.siguiente` (flechas) y `comun.cerrar.aria` (X).
+
+### 11.7 Tamaños
+
+- **Botones de 44 px: pendiente de Alberto (D10, sección 10).** El criterio de la fase 4 pide objetivos de 44 px y el `Button` por defecto mide 40. La propuesta es `size="lg"` (44 px), una variante que ya está en `ui/button` aunque hoy ninguna pantalla la usa; el estilo es el mismo, solo 4 px más alto. Pero usarlo solo en Limpieza haría que sus botones midan distinto que los del resto de la app, en contra de «un apartado más». Por eso no es una norma cerrada: o (a) `size="lg"` solo en Limpieza, o (b) 44 px en toda la app en un cambio aparte, y Limpieza hereda el tamaño por defecto. Donde este documento dice `size="lg"`, se lee «el botón de 44 px que decida D10».
+- **Botones de icono:** `size="icon"` con `className="h-11 w-11"`.
+- **Filas:** 64 px la de coche y 56 px la de punto sin foto (11.4); las de Gestión con `Switch`, `py-3` como en Usuarios.
+- **Espaciado:** solo medidas que ya usan esas pantallas. `gap-1` (icono del distintivo), `gap-x-2 gap-y-0.5` (nombre y distintivos), `gap-2` (pie y filtros), `gap-3` (fila y aviso), `px-4 py-3` (fila), `p-3` (aviso y banda), `space-y-2` (grupo), `space-y-5` (página) y `p-8` (estado vacío).
+
+### 11.8 Botón de cierre de `Dialog` y `Sheet` (hallazgo 7 de D.1)
+
+**Hoy** (`src/components/ui/dialog.tsx:45-48` y `src/components/ui/sheet.tsx:60-63`):
+- la X mide 16 × 16 px, sin relleno;
+- su texto oculto dice «Close», en inglés;
+- en el diálogo lleva `data-[state=open]:bg-accent`, que la pinta siempre con fondo gris.
+
+**Propuesta para toda la app** (no solo Limpieza; solo propuesta, no se ha tocado). Es la forma de los botones de icono de la app (`rounded-full`, fondo `accent` al pasar el ratón) a 44 px:
+
+```tsx
+<DialogPrimitive.Close className="absolute right-2 top-2 inline-flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground ring-offset-background transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none">
+  <X className="h-4 w-4" aria-hidden="true" />
+  <span className="sr-only">Cerrar</span>
+</DialogPrimitive.Close>
+```
+
+- El icono se queda en `h-4 w-4`, como el resto de iconos de botón de la app. El texto es `comun.cerrar.aria` de TEXTOS.
+- **Tiene que seguir siendo el último `button` hijo:** `Buscador.tsx:135` lo oculta con `[&>button:last-child]:hidden` y `Paneles.tsx:205` lo recoloca con `[&>button:last-child]:right-3 top-3`.
+- El título puede chocar con la X:
+  - `DialogHeader` necesita `pr-10` en `sm` y `px-10` en el móvil, donde el título va centrado.
+  - La cabecera de `FichaArticulo.tsx:199` necesita `pr-14`.
+- Comprobar con `estudio:prueba-navegador` los diálogos de Usuarios, Exportar, Contraseña, la ventana de zona y la ficha de artículo. Lo implementa `ingeniero-frontend`, en un cambio aparte de Limpieza.
+
+### 11.9 Contraste: hallazgos globales y decisiones de Alberto
+
+Medidos sobre los tokens actuales. No afectan solo a Limpieza: afectan a toda la app.
+
+| Par | Contraste | Mínimo | Dónde se nota |
+|---|---|---|---|
+| Texto blanco sobre lima (`primary-foreground` sobre `primary`) | 2,06:1 | 4,5:1 | Todos los botones principales y los chips activos de la app («Marcar como limpio» y «Aprobar» incluidos) |
+| `muted-foreground` sobre `card` (claro) | 4,35:1 | 4,5:1 | Subtítulos y líneas secundarias de toda la app |
+| `muted-foreground` sobre `muted` (claro) | 4,07:1 | 4,5:1 | «Sin stock» de artículos, pastilla «Tú» de Usuarios |
+| Anillo de foco y raya del apartado activo, lima sobre blanco | 2,06:1 | 3:1 | Foco con teclado y raya de la barra en toda la app |
+| `correcto-texto` sobre `correcto-suave` | 4,63:1 | 4,5:1 | Pasa, pero sin margen: no aclarar ninguno de los dos |
+
+**Norma:** D7, D8 y D9 cambian tokens globales. Cada una se aplica a toda la app por igual o no se aplica. **Nunca solo en Limpieza.** Limpieza usa los tokens tal como estén en cada momento; si Alberto aprueba alguna, se arregla en una línea de `src/index.css` y todo el apartado la hereda sin tocar pantallas.
+
+| # | Decisión (toda la app) | Propuesta | Alternativa |
+|---|---|---|---|
+| D7 | Texto de los botones y chips lima | `--primary-foreground: 0 0% 10%` en claro y oscuro (tinta sobre lima, 8,50:1). El lima no cambia | Dejarlo como está |
+| D8 | Gris del texto secundario | `--muted-foreground: 221 8% 43%` en claro (5,39:1 sobre blanco, 4,71:1 sobre `secondary`). El oscuro no cambia | Dejarlo como está |
+| D9 | Anillo de foco | `--ring: 86 62% 30%` en claro (4,93:1); en oscuro se queda el lima | Dejarlo como está |
+
+El director las añade a la sección 10 si las acepta.
+
+### 11.10 Qué se ha quitado o cambiado respecto a la versión del 2026-12-08
+
+| Antes | Ahora | Motivo |
+|---|---|---|
+| Token nuevo `info` (azul) para «enviada» | Quitado. Enviada usa la pastilla en tinta del rol de administrador; su banda es neutra (`bg-muted/40`) | Lo existente basta y TEXTOS ya pedía la banda neutra |
+| Variantes nuevas de `ui/badge` y pasar `Badge` a `span` | Quitado. Distintivos con las clases de `RolYEstado` de Usuarios | La app no usa `Badge`; sus distintivos son `span` |
+| Borde en los distintivos | Quitado | Ningún distintivo de la app lleva borde |
+| Pendiente `bg-secondary text-secondary-foreground` | `bg-muted text-foreground` | Es la pastilla del rol «Equipo» |
+| Distintivo «De baja» | Quitado | Gestión usa el grupo «De baja» y la fila atenuada, como «Sin acceso» en Usuarios |
+| Tamaño nuevo `icon-lg` en `buttonVariants` | Quitado: `size="icon"` + `className="h-11 w-11"` | Usuarios ya ajusta el tamaño así |
+| Franja de color de 4 px en cada tarjeta | Quitada | No existe en la app; el estado ya lo dice el distintivo |
+| Tarjetas sueltas (`grid gap-3`, `rounded-xl border bg-card p-4`) | Fila de lista de Usuarios (`ul.divide-y`, `px-4 py-3`, círculo `h-10`) | Patrón de lista existente |
+| Nombre del coche `text-base font-semibold` y distintivos a la derecha | `font-medium` con los distintivos en línea, como el nombre y «Tú» | Igual que Usuarios |
+| Contador lima con número en tinta, anillo y siempre superpuesto | Pastilla en tinta del rol de administrador; en línea en escritorio y la subnavegación; superpuesta solo en la pestaña móvil | Reutiliza un estilo existente; superponer solo donde no cabe |
+| Raya de la subnavegación en `marca-lima-oscuro` | La misma raya `bg-primary` y las mismas clases que el `Enlace` de la barra | No crear una segunda raya; el contraste de la raya va a D9, para toda la app |
+| Bandas `rounded-xl p-4` con icono de 20 px; enviada en azul | `rounded-xl p-3` con icono `h-4 w-4`, como el aviso de Artículos; enviada neutra | Mismo aviso que Artículos |
+| Pie fijo `bg-card/95 backdrop-blur pt-3` | Pie de FichaArticulo (`border-t px-5 py-3`) con `bg-card` | Pie existente |
+| Rechazar en `outline` con borde y texto rojos | `outline` normal; el rojo, en el botón final del diálogo | Igual que las confirmaciones de Usuarios |
+| Visor a pantalla completa con `Dialog` + `Carousel`, zoom propio y flechas de 44 px | `Dialog` de la app con la forma de la ventana de zona: foto con `object-contain`, título del punto, X de los diálogos y flechas con `Button variant="outline"`. Sin carrusel, sin deslizar y sin zoom propio (11.6) | Decisión del director (2026-12-09). La versión intermedia de esta sección abría el original en una pestaña del navegador; se descarta porque saca al usuario de la app |
+| Foto en `bg-muted rounded-xl`, 2 columnas en escritorio, círculo con `Maximize2` | Foto principal de FichaArticulo (`rounded-lg border bg-white`), una columna, sin círculo | Mismo marco que las fotos de artículos |
+| Hueco de carga `bg-muted animate-pulse` | `ui/skeleton` | Componente existente |
+| Miniatura de 72 px con `object-cover` | 64 px (`h-16 w-16`) con `object-contain` y fondo blanco | Miniatura de FichaArticulo |
+| Casilla agrandada a `h-5 w-5` | `ui/checkbox` tal cual | La fila ya es el objetivo táctil |
+| Escala de espaciado propia (con `space-y-8` y relleno `p-4`) | Medidas de Usuarios, Historial y Artículos (11.7) | Sin medidas nuevas |
+| X del diálogo con icono de 20 px | Icono `h-4 w-4` | Iconos de botón de la app |
+| D8 con la alternativa «usar `text-marca-gris` solo en Limpieza» | Quitada. D7 a D9 son para toda la app o no se aplican | Petición de Alberto |
+
+**Desajustes con las secciones 0 a 10:** resueltos por `disenador-ux` el 2026-12-09.
+- §4.2 y la tabla de §8 pedían un visor con `ui/dialog` + `ui/carousel`. Ahora la foto grande se abre en el `Dialog` de la app, sin carrusel ni zoom propio (4.2 y 11.6).
+- La tabla de §8 pedía «`ui/badge` (variantes nuevas de color)». Ahora los distintivos van con las clases de Usuarios (11.2).
+- §2.3 dejaba opcional el `Skeleton` en las listas. Ahora las listas cargan con `Loader2`, como Usuarios; `Skeleton` solo en los huecos de foto (2.3, 4.3 y §8).
+- §4.1 pintaba «Retrasada» en una enviada. Quitado: la cola no lleva distintivo de estado (4.1).
+- Los esquemas de §2, §4, §6 y §7 escribían las cabeceras de grupo en mayúsculas. Ahora van como se pintan, en minúsculas normales.
+- §4.1 proponía maestro-detalle en `lg`, que no cabe en `max-w-3xl` ni existe en la app. Quitado: lista y revisión son pantallas distintas en todos los tamaños.
+- Los esquemas de §2, §3 y §4 dibujaban tarjetas sueltas, la miniatura de 72 px y fotos a dos columnas. Ahora dibujan las filas de lista (11.4), la miniatura `h-16` y una columna.

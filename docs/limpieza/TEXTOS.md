@@ -1,0 +1,469 @@
+# Textos de Limpieza
+
+Paso D.2 de `docs/limpieza/FICHA.md`. Lo escribe `redactor-ux` el 2026-12-08, a partir de `docs/limpieza/DISENO.md` (sección 9). Son los textos de las fases 3 a 5. Los que dependen de D1 a D6 (sección 11) cambian solo si Alberto elige la alternativa.
+
+Datos de ejemplo inventados: Coche 1 a Coche 5, punto «Volante», martes 8 de diciembre de 2026. Personas: «empleado de limpieza» y «jefe». Ningún nombre real.
+
+Cómo leer las tablas: **Clave** es el identificador sugerido para el código (`limpieza.<pantalla>.<texto>`). Las variables van entre llaves: `{n}`, `{coche}`, `{punto}`, `{fecha}`, `{hora}`.
+
+---
+
+## 0. Reglas de estilo
+
+- Español de España, tuteo (como el resto de la app: «Vuelve a probar», «Escribe»). Frases cortas. Sin emojis ni signos de exclamación.
+- Botones con verbo y objeto: «Añadir coche», «Marcar como limpio», «Rechazar». Nunca «Aceptar», «OK» ni «Sí / No».
+- Errores: qué ha pasado y qué hacer ahora. Sin culpar a nadie.
+- Dos verbos distintos para dos cosas distintas:
+  - **Volver a probar**: una lista o una pantalla no ha cargado.
+  - **Reintentar**: una acción concreta (subir una foto, guardar un punto) ha fallado.
+- Números con cifra («5 coches», «3 fotos»). Plurales: «1 coche / 2 coches», «1 foto / 3 fotos», «1 limpieza por revisar / 3 limpiezas por revisar».
+- Horas en 24 h («10:42»). Fechas completas en las listas: «martes 8 de diciembre». Hoy se escribe «hoy», nunca «ayer» ni «mañana».
+- Puntos suspensivos con el carácter «…», como en «Cargando…». No se usan en botones, salvo en el estado de carga de un botón («Enviando…»).
+- Personas: «empleado de limpieza», «jefe», «otro administrador». Nunca nombres. Un nombre que venga de la base de datos (autor de un evento) se muestra tal cual sale; el texto alrededor no lo nombra.
+
+---
+
+## 1. Glosario
+
+Estos términos se usan igual en toda la app de Limpieza. La columna «Evita» recoge lo que no debe aparecer en la interfaz.
+
+| Término | Úsalo para | Evita |
+|---|---|---|
+| Limpieza | El apartado, con mayúscula inicial | «Limpiezas» como nombre del apartado |
+| coche | Cada coche eléctrico que se limpia | vehículo, cochecito, auto |
+| punto | Un elemento de la checklist | ítem, tarea, check, checklist (solo en el diseño, no en la app) |
+| pide foto | Punto que exige foto para marcarse | requiere foto, con foto obligatoria |
+| semana | El martes de la semana | jornada, turno |
+| limpieza | La tarea de un coche en una semana | ficha (la ficha es la pantalla) |
+| Marcar como limpio | Acción del empleado para enviar | Enviar, si no es la alternativa D5 |
+| Enviada | Limpia y esperando revisión | entregada, subida |
+| Pendiente | Sin enviar | por hacer (solo como cabecera de grupo «Por hacer») |
+| Aprobar / Aprobada | Decisión del jefe | validar, dar el visto bueno, OK |
+| Rechazar / Rechazada | Devolver con comentario | denegar, no aprobar |
+| Retrasada | Marca visual de una pendiente o rechazada de un martes pasado | atrasada, caducada |
+| Revisar / Por revisar | Acción y cola del jefe | validar |
+| hecho | Un punto completado | OK, marcado, listo |
+| Foto | Imagen de un punto | imagen, fotografía |
+| jefe | El administrador de Limpieza, en textos dirigidos al empleado y en la revisión | Administrador (ese es el nombre del rol en Usuarios) |
+| empleado de limpieza | Quien tiene el rol `limpieza` | operario, limpiador |
+
+Nota de vocabulario: la app de almacén llama «Administrador» al rol `admin` en Usuarios y en el menú. Limpieza dice «jefe» en sus textos. Se mantienen los dos: el nombre del rol no cambia (ver sección 13, nota 6).
+
+---
+
+## 2. Navegación y apartados comunes
+
+| Clave | Texto | Dónde aparece | Nota |
+|---|---|---|---|
+| `limpieza.nav.apartado` | Limpieza | Barra de escritorio, pestaña móvil, menú | Mismo nombre en todas partes. |
+| `limpieza.nav.apartado.aria` | Limpieza, {n} por revisar | Nombre accesible del enlace, cuando n es mayor que 0 | Sin contador: «Limpieza». Sin `aria-live` en la barra (DISENO §5). |
+| `limpieza.contador` | {n} / 9+ | Distintivo sobre el icono, la pestaña y «Revisar» | Oculto con 0. A partir de 10, «9+». |
+| `limpieza.sub.semana` | Esta semana | Subnavegación de Limpieza | Nombre fijo de la ficha. Ver sección 13, nota 2. |
+| `limpieza.sub.revisar` | Revisar | Subnavegación, solo admin | Con contador visible: «Revisar 3». Nombre accesible: «Revisar, 3 por revisar». |
+| `limpieza.sub.historial` | Historial | Subnavegación (admin y limpieza) | |
+| `limpieza.sub.gestion` | Gestión | Subnavegación, solo admin | |
+| `limpieza.sub.aria` | Secciones de Limpieza | `aria-label` de la `nav` de subnavegación | |
+| `limpieza.gestion.coches` | Coches | Segunda navegación de Gestión | |
+| `limpieza.gestion.puntos` | Puntos de limpieza | Segunda navegación de Gestión | |
+| `limpieza.logo.aria` | Verdnatura, Limpieza | `aria-label` del logo, rol `limpieza` | El admin conserva «Verdnatura, mapa de la nave». |
+| `limpieza.menu.exportar` | Exportar | Menú ☰ en móvil, solo admin | Solo si se acepta D1. |
+| `menu.contrasena` | Cambiar mi contraseña | Menú ☰ (ya existe) | Se muestra también al rol `limpieza` (D2). |
+| `rol.limpieza.nombre` | Limpieza | `ROLES` en `src/usuarios/useUsuarios.ts`; pastilla del menú; selector de Usuarios | Texto del rol, no del apartado. |
+| `rol.limpieza.texto` | Solo ve el apartado Limpieza de coches. | `ROLES.limpieza.texto`, pantalla Usuarios | Mismo formato que «Cuenta stock y crea o edita artículos.». |
+| `limpieza.apagada.titulo` | Limpieza no está disponible | Pantalla de interruptor apagado (rol `limpieza`) | h1, foco inicial. |
+| `limpieza.apagada.texto` | Este apartado está apagado ahora mismo. Si crees que es un error, habla con el jefe. | Idem | |
+| `limpieza.apagada.salir` | Salir | Idem | Único control. |
+| `comun.cargando` | Cargando… | Estado de carga, con `role="status"` | Igual que «Cargando…» en Artículos e Historial. |
+| `comun.volver_a_probar` | Volver a probar | Error al cargar una lista o pantalla | |
+| `comun.reintentar` | Reintentar | Error de una acción concreta (foto, punto, aprobación) | |
+| `comun.cancelar` | Cancelar | Diálogos | Igual que en el resto de la app. |
+| `comun.sin_conexion.banda` | Sin conexión. Lo que ves puede no estar al día. | Banda fija bajo la cabecera | En la ficha, ver `limpieza.ficha.sin_conexion`. |
+| `comun.sin_conexion.boton` | Sin conexión | Botón desactivado por falta de red | |
+| `comun.cerrar.aria` | Cerrar | Botón X de `Dialog` y `Sheet` | Hoy dice «Close» en inglés (ver sección 12). |
+
+---
+
+## 3. Esta semana (`/limpieza`)
+
+| Clave | Texto | Dónde | Nota |
+|---|---|---|---|
+| `limpieza.semana.titulo` | Martes 8 de diciembre | h1 | Fecha del martes en curso. |
+| `limpieza.semana.resumen` | {n} de {m} coches limpios | Bajo el título, con barra de progreso | Pasa a «0 de 5 coches limpios» si no hay ninguno. `aria-label` de la barra: el mismo texto. |
+| `limpieza.semana.aviso_revisar` | {n} limpiezas por revisar | Aviso enlazado, solo admin | Singular: «1 limpieza por revisar». |
+| `limpieza.semana.aviso_revisar.boton` | Ir a revisar | Botón del aviso | Va a `/limpieza/revisar`. |
+| `limpieza.semana.grupo.por_hacer` | Por hacer | h2 | |
+| `limpieza.semana.grupo.enviadas` | Enviadas | h2 | |
+| `limpieza.semana.grupo.aprobadas` | Aprobadas | h2 | |
+| `limpieza.semana.aprobadas.ver` | Ver aprobadas ({n}) | Colapsable, si hay más de 3 | |
+| `limpieza.semana.aprobadas.ocultar` | Ocultar aprobadas | Colapsable abierto | |
+| `limpieza.tarjeta.progreso` | {n} de {m} hechos | Tarjeta de coche | |
+| `limpieza.tarjeta.corregir` | Corregir | Tarjeta rechazada | Llamada a la acción, sin verbo de más. |
+| `limpieza.tarjeta.enviada` | Enviada hoy a las 10:42 | Tarjeta enviada | Si es de otro día: «Enviada el 1 de diciembre a las 17:10». |
+| `limpieza.tarjeta.aprobada` | Aprobada hoy a las 12:05 | Tarjeta aprobada | Mismo formato que enviada. |
+| `limpieza.tarjeta.semana_pasada` | Martes 1 de diciembre | Tarjeta de una semana anterior | Solo si la semana no es la actual. |
+| `limpieza.tarjeta.aria` | {coche}, {estado}, martes {fecha}, {n} de {m} hechos | Nombre accesible del enlace de la tarjeta | Ejemplo: «Coche 2, retrasada, martes 1 de diciembre, 1 de 5 hechos». Si es de esta semana, se omite la fecha. |
+| `limpieza.distintivo.pendiente` | Pendiente | Distintivo | |
+| `limpieza.distintivo.enviada` | Enviada | Distintivo | Pastilla en tinta del rol administrador, sin token nuevo (DISENO §11.2; sección 13, nota 9). |
+| `limpieza.distintivo.aprobada` | Aprobada | Distintivo | |
+| `limpieza.distintivo.rechazada` | Rechazada | Distintivo | |
+| `limpieza.distintivo.retrasada` | Retrasada | Distintivo visual | Solo en pendientes o rechazadas de un martes pasado (ver sección 13, nota 1). |
+| `limpieza.semana.vacio.titulo` | Todavía no hay coches | Estado vacío, sin coches | |
+| `limpieza.semana.vacio.texto.empleado` | Los da de alta el jefe. | Estado vacío, empleado | |
+| `limpieza.semana.vacio.texto.admin` | Da de alta los coches para empezar a limpiar. | Estado vacío, admin | |
+| `limpieza.semana.vacio.boton` | Añadir coche | Botón, solo admin | Va a Gestión con el diálogo de alta abierto. |
+| `limpieza.semana.todo_limpio.titulo` | Todo limpio esta semana | Estado vacío, todo hecho | Sustituye a «Por hacer». |
+| `limpieza.semana.todo_limpio.texto` | No queda nada por hacer. Lo enviado se revisa cuando el jefe pueda. | Idem | Sin botón. |
+| `limpieza.semana.error.cargar` | No se ha podido cargar la semana. Vuelve a probar. | Aviso `role="alert"` | Botón «Volver a probar». |
+| `limpieza.semana.error.preparar` | No se han preparado los coches de esta semana. Vuelve a probar. | Aviso `aviso` | Solo si no hay filas de este martes. Con filas, no se muestra nada. |
+| `limpieza.semana.anuncio.cambio` | {coche}: {estado} | Región `aria-live="polite"` | Ejemplo: «Coche 3: rechazada». |
+
+---
+
+## 4. Ficha del coche (`/limpieza/ficha/:limpiezaId`)
+
+| Clave | Texto | Dónde | Nota |
+|---|---|---|---|
+| `limpieza.ficha.volver` | ‹ Esta semana | Enlace superior | `aria-label`: «Volver a Esta semana». |
+| `limpieza.ficha.titulo` | Coche 3 | h1 | |
+| `limpieza.ficha.subtitulo` | Martes 8 de diciembre | Bajo el título | |
+| `limpieza.ficha.banda.rechazada.titulo` | El jefe la ha devuelto | Banda `role="note"`, peligro | |
+| `limpieza.ficha.banda.rechazada.comentario` | «{comentario}» | Banda, texto del jefe | Se muestra tal cual lo escribió. |
+| `limpieza.ficha.banda.rechazada.ayuda` | Corrige lo que indica y vuelve a enviarla. | Banda | Los puntos ya hechos se conservan. |
+| `limpieza.ficha.banda.enviada` | Enviada hoy a las 10:42. Esperando revisión del jefe. | Banda neutra `bg-muted/40` (DISENO §11.5), solo lectura | Sin token nuevo (sección 13, nota 9). |
+| `limpieza.ficha.banda.aprobada` | Aprobada por el jefe el martes 8 a las 12:05. | Banda `correcto`, solo lectura | |
+| `limpieza.ficha.banda.ajena` | La limpió otra persona. No puedes cambiarla desde aquí. | Banda, solo lectura | Caso de quien mira una limpieza que no es suya. |
+| `limpieza.ficha.progreso` | {n} de {m} hechos | Sobre la barra de progreso | |
+| `limpieza.punto.pide_foto` | Pide foto | Etiqueta bajo el nombre del punto | |
+| `limpieza.punto.hacer_foto` | Hacer foto | Botón con icono de cámara | `aria-label`: «Hacer foto de {punto}». |
+| `limpieza.punto.repetir_foto` | Repetir foto | Botón, punto ya hecho con foto | `aria-label`: «Repetir foto de {punto}». |
+| `limpieza.punto.subiendo` | Subiendo foto… | Estado del punto | |
+| `limpieza.punto.error_foto` | No se ha subido la foto. | Estado del punto, `role="alert"` | Botón «Reintentar» con `aria-label` «Reintentar la foto de {punto}». La foto queda en memoria. |
+| `limpieza.punto.error_guardar` | No se ha guardado. Vuelve a probar. | Estado del punto tras un fallo de casilla | Botón «Reintentar». El punto vuelve a su estado anterior. |
+| `limpieza.punto.foto_borrada` | Foto borrada a los 90 días | Lugar de la miniatura (fase 6) | Sin botón. |
+| `limpieza.punto.anuncio.hecho` | {punto}, hecho | Región `aria-live` al marcar | Y «{punto}, sin hacer» al desmarcar. |
+| `limpieza.punto.anuncio.foto` | Foto de {punto} guardada | Región `aria-live` | |
+| `limpieza.punto.miniatura.alt` | Foto de {punto} | `alt` de la miniatura en la ficha | La miniatura es un botón que abre la foto con `limpieza.foto.ampliar`. |
+| `limpieza.ficha.enviar` | Marcar como limpio | Botón principal, barra inferior | `Button` `lg`, ancho completo. |
+| `limpieza.ficha.enviar.enviando` | Enviando… | Texto del botón durante el envío | Es un estado de carga del botón: lleva puntos suspensivos. Sí se usan aquí, a diferencia de los demás botones. |
+| `limpieza.ficha.falta.una` | Falta: {elemento}. | Línea sobre el botón, `aria-describedby` | Ejemplo: «Falta: la foto de Cristales.». |
+| `limpieza.ficha.falta.varias` | Faltan: {lista}. | Idem | Ejemplo: «Faltan: Volante y la foto de Cristales.». |
+| `limpieza.ficha.falta.elemento.punto` | {punto} | Elemento de la lista | Punto sin foto. |
+| `limpieza.ficha.falta.elemento.foto` | la foto de {punto} | Elemento de la lista | Punto con foto pendiente. |
+| `limpieza.ficha.guardando` | Guardando… | Línea sobre el botón | Desactiva el botón mientras haya un guardado en curso. |
+| `limpieza.ficha.sin_conexion` | Sin conexión. Podrás enviarlo cuando vuelva la red. | Línea sobre el botón | Botón: «Sin conexión» (`comun.sin_conexion.boton`). |
+| `limpieza.ficha.enviada.toast` | {coche} enviado al jefe | Toast de éxito | Luego se vuelve a Esta semana con el foco en la siguiente tarjeta. |
+| `limpieza.ficha.enviar.error` | Mensaje de la tabla de errores (sección 6) | Aviso `role="alert"` encima del botón | Lo hecho se queda tal cual. |
+| `limpieza.ficha.no_existe` | Esta limpieza no existe o no la puedes ver. | Estado de error | Botón «Volver a Esta semana». |
+| `limpieza.ficha.error.cargar` | No se ha podido cargar el coche. Vuelve a probar. | Estado de error | Botón «Volver a probar». |
+| `limpieza.ficha.sin_conexion.banda` | Sin conexión. Lo que marques se guarda cuando vuelva la red. No cierres la app. | Banda `aviso` | |
+| `limpieza.ficha.tiempo_real.devuelta` | El jefe ha devuelto {coche}. Mira el comentario. | Región `aria-live` | Cuando el jefe rechaza con la ficha abierta. |
+
+---
+
+## 5. Cola de revisión del jefe (`/limpieza/revisar`)
+
+### 5.1 Lista
+
+| Clave | Texto | Dónde | Nota |
+|---|---|---|---|
+| `limpieza.revision.titulo` | Por revisar ({n}) | h1 | Con n = 0, ver estado vacío. |
+| `limpieza.revision.grupo.tuyas` | Las tuyas | h2 del grupo al final | |
+| `limpieza.revision.grupo.tuyas.ayuda` | Las revisa otro administrador. | Bajo el h2 | |
+| `limpieza.revision.tarjeta` | {coche} · martes {fecha} | Título de la tarjeta | Ejemplo: «Coche 2 · martes 1 de diciembre». |
+| `limpieza.revision.tarjeta.linea` | Enviada hoy a las 10:42 · {n} fotos | Línea bajo el título | «1 foto» en singular. |
+| `limpieza.revision.tarjeta.tuya` | Tuya | Distintivo en la tarjeta de «Las tuyas» | Ver sección 13, nota 1: sin «Retrasada» en las enviadas. |
+| `limpieza.revision.tarjeta.aria` | {coche}, martes {fecha}, enviada {cuando}, {n} fotos | Nombre accesible del enlace | |
+| `limpieza.revision.vacio.titulo` | No hay nada por revisar | Estado vacío | |
+| `limpieza.revision.vacio.texto` | Cuando alguien envíe una limpieza, aparecerá aquí. | Estado vacío | |
+| `limpieza.revision.vacio.enlace` | Ver Esta semana | Enlace secundario | |
+| `limpieza.revision.vacio.solo_tuyas` | Solo quedan limpiezas tuyas. Las revisa otro administrador. | Estado vacío con grupo «Las tuyas» | |
+| `limpieza.revision.error.cargar` | No se ha podido cargar la revisión. Vuelve a probar. | Estado de error | Botón «Volver a probar». |
+| `limpieza.revision.anuncio.nueva` | {coche} enviado. Ya está en la lista. | Región `aria-live` | Cuando llega una limpieza en tiempo real. |
+
+### 5.2 Revisión de un coche (`/limpieza/revisar/:limpiezaId`)
+
+| Clave | Texto | Dónde | Nota |
+|---|---|---|---|
+| `limpieza.revision.volver` | ‹ Por revisar | Enlace superior | `aria-label`: «Volver a Por revisar». |
+| `limpieza.revision.contador` | {n} de {m} | Arriba a la derecha | Ejemplo: «1 de 3». |
+| `limpieza.revision.coche.titulo` | Coche 2 | h1 | |
+| `limpieza.revision.cabecera` | Martes 1 de diciembre · Limpió: empleado de limpieza · Enviada el 1 de diciembre a las 17:10 | Bajo el título | En móvil, en dos líneas. |
+| `limpieza.revision.punto.titulo` | Cristales | h2 por cada punto con foto | Solo el nombre del punto. |
+| `limpieza.revision.sin_foto` | Puntos sin foto, hechos: {lista}. | Bajo las fotos | Ejemplo: «Puntos sin foto, hechos: Asientos y Volante.». Sin línea si no hay ninguno. |
+| `limpieza.revision.aprobar` | Aprobar | Botón principal, barra inferior | |
+| `limpieza.revision.rechazar` | Rechazar | Botón `outline` normal, barra inferior | El destructivo es solo `limpieza.rechazo.confirmar`, en el diálogo. |
+| `limpieza.revision.tuya.aviso` | La limpiaste tú. La tiene que revisar otro administrador. | Encima de la barra, `aria-describedby` | Los dos botones quedan desactivados. |
+| `limpieza.revision.toast.aprobada` | {coche} aprobado | Toast tras aprobar | Ver decisión D3 (sección 11). |
+| `limpieza.revision.toast.rechazada` | {coche} devuelto al empleado de limpieza | Toast tras rechazar | |
+| `limpieza.revision.error.aprobar` | Mensaje de la tabla de errores | Aviso `role="alert"` sobre la barra | El comentario no se pierde. |
+| `limpieza.revision.error.rechazar` | Mensaje de la tabla de errores | Idem | |
+| `limpieza.revision.foto.error` | No se ha podido cargar la foto. | Hueco de foto | Botón «Reintentar». |
+| `limpieza.revision.foto.alt` | {punto}, {coche}, martes {fecha} | `alt` de la foto en la página y en el diálogo | Ejemplo: «Cristales, Coche 2, martes 1 de diciembre». |
+| `limpieza.foto.ampliar` | Ampliar la foto de {punto} | `aria-label` del hueco de foto en la revisión y del botón de la miniatura en la ficha | Abre la foto en `ui/dialog`. Compartida por las dos pantallas. |
+| `limpieza.revision.visor.titulo` | {punto} | Título visible del `ui/dialog` de la foto | Reutiliza `limpieza.revision.punto.titulo` (mismo texto). |
+| `limpieza.revision.visor.posicion` | Foto {n} de {m} | `DialogDescription` del diálogo | Solo si hay más de una foto. Ejemplo: «Foto 2 de 3». |
+| `limpieza.revision.visor.anterior` | Foto anterior | `aria-label` de los `Button outline` del pie del diálogo de la foto | El texto no cambia. |
+| `limpieza.revision.visor.siguiente` | Foto siguiente | `aria-label` de los `Button outline` del pie del diálogo de la foto | El texto no cambia. |
+| `limpieza.revision.visor.cerrar` | Cerrar | X normal de `ui/dialog` | Misma clave que `comun.cerrar.aria`. Al cerrar, el foco vuelve a la foto que lo abrió. |
+| `limpieza.revision.anuncio.revisada` | {coche} ya revisado por otro administrador | Región `aria-live` | Cuando otro admin la revisa mientras está abierta. |
+
+### 5.3 Diálogo de rechazo
+
+| Clave | Texto | Dónde | Nota |
+|---|---|---|---|
+| `limpieza.rechazo.titulo` | Rechazar la limpieza de {coche} | Título del `Dialog` | |
+| `limpieza.rechazo.descripcion` | El empleado verá este comentario y podrá corregir la limpieza y volver a enviarla. | Descripción | |
+| `limpieza.rechazo.etiqueta` | Qué hay que corregir | `Label` del `Textarea` | |
+| `limpieza.rechazo.placeholder` | Por ejemplo: los cristales de la puerta siguen sucios. | Placeholder del `Textarea` | El placeholder no sustituye a la etiqueta. |
+| `limpieza.rechazo.ayuda` | Escribe qué hay que corregir para poder rechazarla. | Bajo el campo, visible mientras esté vacío | `aria-describedby` del campo. |
+| `limpieza.rechazo.cancelar` | Cancelar | Botón | `comun.cancelar`. |
+| `limpieza.rechazo.confirmar` | Rechazar | Botón destructivo | Desactivado con el texto vacío (sin contar espacios). |
+
+---
+
+## 6. Historial de Limpieza (`/limpieza/historial`)
+
+| Clave | Texto | Dónde | Nota |
+|---|---|---|---|
+| `limpieza.historial.titulo` | Historial de Limpieza | h1 | |
+| `limpieza.historial.filtro.coche` | Coche | `Label` del `Select` | |
+| `limpieza.historial.filtro.coche.todos` | Todos los coches | Primera opción | |
+| `limpieza.historial.filtro.coche.baja` | {coche} (de baja) | Opción de un coche dado de baja | |
+| `limpieza.historial.filtro.mes` | Mes | `Label` del `Select` | Por defecto, el mes en curso. |
+| `limpieza.historial.filtro.mes.valor` | Diciembre 2026 | Opción de mes | Formato «{mes} {año}». |
+| `limpieza.historial.filtro.estado` | Estado | Etiqueta del grupo de chips | |
+| `limpieza.historial.chip.todos` | Todos | Chip | |
+| `limpieza.historial.chip.pendientes` | Pendientes | Chip | |
+| `limpieza.historial.chip.enviadas` | Enviadas | Chip | |
+| `limpieza.historial.chip.aprobadas` | Aprobadas | Chip | |
+| `limpieza.historial.chip.rechazadas` | Rechazadas | Chip | |
+| `limpieza.historial.grupo` | Martes {fecha} | h2, uno por cada martes | Ejemplo: «Martes 8 de diciembre». |
+| `limpieza.historial.fila.limpio` | Limpió: {autor} · {fecha}, {hora} | Línea de la fila | `{autor}` viene de `limpieza_eventos.autor`. Ejemplo: «Limpió: empleado de limpieza · 8 de diciembre, 10:42». |
+| `limpieza.historial.fila.reviso` | Revisó: {autor} · {fecha}, {hora} | Línea de la fila | |
+| `limpieza.historial.fila.sin_revisar` | Sin revisar | Línea de la fila | Cuando sigue enviada. |
+| `limpieza.historial.fila.comentario` | «{comentario}» | Último comentario, si lo hay | |
+| `limpieza.historial.eventos.ver` | Ver eventos | Colapsable de la fila | `aria-label`: «Ver los eventos de {coche}». |
+| `limpieza.historial.eventos.ocultar` | Ocultar eventos | Colapsable abierto | |
+| `limpieza.historial.evento` | {accion} · {autor} · {fecha}, {hora} | Línea de cada evento | `{accion}` es Enviada, Aprobada o Rechazada. |
+| `limpieza.historial.ver_limpieza` | Ver la limpieza | Enlace de la fila | `aria-label`: «Ver la limpieza de {coche}, martes {fecha}». Abre la ficha en solo lectura. |
+| `limpieza.historial.ver_mas` | Ver más | Botón de paginación | Como en el historial del almacén. |
+| `limpieza.historial.vacio` | Todavía no hay limpiezas en el historial. | Estado vacío sin filtros | |
+| `limpieza.historial.vacio.filtros` | No hay limpiezas que coincidan con los filtros. | Estado vacío con filtros | |
+| `limpieza.historial.vacio.quitar` | Quitar filtros | Botón del estado vacío | |
+| `limpieza.historial.error` | No se ha podido cargar el historial. Vuelve a probar. | Estado de error | Botón «Volver a probar». |
+
+---
+
+## 7. Gestión de coches y puntos (`/limpieza/gestion`, solo admin)
+
+| Clave | Texto | Dónde | Nota |
+|---|---|---|---|
+| `limpieza.gestion.titulo` | Gestión de Limpieza | h1 | Ver sección 13, nota 3. |
+| `limpieza.gestion.coches.anadir` | Añadir coche | Botón principal de la vista Coches | |
+| `limpieza.gestion.coches.de_baja` | De baja | h2 del grupo | |
+| `limpieza.gestion.coches.opciones` | Opciones de {coche} | `aria-label` del botón de la fila | |
+| `limpieza.gestion.coches.menu.editar` | Editar | Opción del menú de la fila | |
+| `limpieza.gestion.coches.menu.baja` | Dar de baja | Opción del menú | |
+| `limpieza.gestion.coches.menu.alta` | Volver a dar de alta | Opción del menú de un coche de baja | |
+| `limpieza.gestion.coches.subir` | Subir | Botón con icono | `aria-label`: «Subir {coche}». |
+| `limpieza.gestion.coches.bajar` | Bajar | Botón con icono | `aria-label`: «Bajar {coche}». |
+| `limpieza.gestion.coches.dialogo.nuevo` | Añadir coche | Título del diálogo de alta | |
+| `limpieza.gestion.coches.dialogo.editar` | Editar {coche} | Título del diálogo de edición | |
+| `limpieza.gestion.coches.campo.nombre` | Nombre | `Label` | Ayuda: «Así aparece en las listas.». |
+| `limpieza.gestion.coches.campo.alias` | Alias (opcional) | `Label` | Ayuda: «Un nombre interno corto. No escribas matrículas reales.». |
+| `limpieza.gestion.coches.campo.notas` | Notas (opcional) | `Label` | |
+| `limpieza.gestion.coches.guardar.nuevo` | Añadir coche | Botón del diálogo de alta | |
+| `limpieza.gestion.coches.guardar.editar` | Guardar cambios | Botón del diálogo de edición | |
+| `limpieza.gestion.coches.error.nombre` | Escribe el nombre del coche. | Error de validación bajo el campo | |
+| `limpieza.gestion.coches.error.guardar` | No se ha podido guardar. Revisa los datos y vuelve a probar. | `Aviso` dentro del diálogo | El diálogo no se cierra ni se vacía. |
+| `limpieza.gestion.coches.baja.titulo` | ¿Dar de baja {coche}? | Título del `AlertDialog` | |
+| `limpieza.gestion.coches.baja.texto` | Deja de salir en las semanas siguientes. Su historial se conserva. | Descripción | |
+| `limpieza.gestion.coches.baja.texto.abierta` | La limpieza de este martes deja de salir en Esta semana. | Añadido solo si hay una limpieza sin enviar esta semana | Ver D6. |
+| `limpieza.gestion.coches.baja.confirmar` | Dar de baja | Botón del `AlertDialog` | |
+| `limpieza.gestion.coches.baja.cancelar` | Cancelar | Botón | |
+| `limpieza.gestion.coches.toast.anadido` | {coche} añadido | Toast | |
+| `limpieza.gestion.coches.toast.baja` | {coche} dado de baja | Toast | |
+| `limpieza.gestion.coches.toast.alta` | {coche} vuelve a salir en Esta semana | Toast | |
+| `limpieza.gestion.coches.vacio.titulo` | Todavía no hay coches. | Estado vacío | |
+| `limpieza.gestion.coches.vacio.boton` | Añadir el primer coche | Botón del estado vacío | |
+| `limpieza.gestion.puntos.selector` | Qué puntos ver | `Label` del `Select` | |
+| `limpieza.gestion.puntos.selector.comunes` | Comunes a todos los coches | Opción | |
+| `limpieza.gestion.puntos.selector.propios` | Propios de {coche} | Opción por coche | |
+| `limpieza.gestion.puntos.anadir` | Añadir punto | Botón principal | |
+| `limpieza.gestion.puntos.heredados` | Estos puntos también le tocan: | Lista gris, bajo los propios de un coche | Sin editar aquí. |
+| `limpieza.gestion.puntos.dialogo.nuevo` | Añadir punto | Título | |
+| `limpieza.gestion.puntos.dialogo.editar` | Editar punto | Título | |
+| `limpieza.gestion.puntos.campo.nombre` | Nombre del punto | `Label` | |
+| `limpieza.gestion.puntos.campo.foto` | Pide foto | `Label` del `Switch` | |
+| `limpieza.gestion.puntos.campo.foto.ayuda` | El empleado tiene que hacer una foto para marcar este punto. | Ayuda del `Switch` | |
+| `limpieza.gestion.puntos.campo.aplica` | Se aplica a | `Label` del `Select` | Opciones: «Todos los coches» y «{coche}». |
+| `limpieza.gestion.puntos.campo.aplica.todos` | Todos los coches | Opción | |
+| `limpieza.gestion.puntos.guardar.nuevo` | Añadir punto | Botón del diálogo | |
+| `limpieza.gestion.puntos.guardar.editar` | Guardar cambios | Botón del diálogo | |
+| `limpieza.gestion.puntos.error.nombre` | Escribe el nombre del punto. | Error de validación | |
+| `limpieza.gestion.puntos.foto.si` | {punto} pide foto | Toast al activar el `Switch` | |
+| `limpieza.gestion.puntos.foto.no` | {punto} ya no pide foto | Toast al desactivarlo | |
+| `limpieza.gestion.puntos.aviso` | Los cambios afectan a las limpiezas que aún no se han enviado. Las enviadas no cambian. | Aviso fijo en la vista | |
+| `limpieza.gestion.puntos.vacio.propios` | Este coche no tiene puntos propios. Le tocan los comunes. | Estado vacío en «Propios de» | |
+| `limpieza.gestion.puntos.vacio.comunes` | Todavía no hay puntos. Sin puntos, los coches no se pueden marcar como limpios. | Estado vacío en «Comunes» | |
+| `limpieza.gestion.puntos.vacio.boton` | Añadir punto | Botón del estado vacío | |
+| `limpieza.gestion.error.cargar` | No se han podido cargar los coches. Vuelve a probar. | Estado de error | |
+
+---
+
+## 8. Errores de la base de datos y de la conexión
+
+Estos son los mensajes que la app muestra cuando algo falla al guardar. **La app no muestra nunca el texto que devuelve la base de datos ni el de Storage**: los traduce con esta tabla. La base de datos envía el código en `error.hint` (lo lee supabase-js); si no hay hint, la app decide por el SQLSTATE (nota 4 de abajo). La lista de códigos de la base de datos está fijada por la auditoría de seguridad. Todos los mensajes se pueden leer solos, sin prefijo.
+
+| Código | Origen | Cuándo ocurre | Texto que se muestra |
+|---|---|---|---|
+| `sin_permiso` | hint | Una negativa de permisos que la base de datos señala con código (también los 42501 de RLS, nota 3) | No tienes permiso para hacer esto. Si crees que es un error, habla con el jefe. |
+| `ya_revisada` | hint | Otro administrador ya ha aprobado o rechazado la limpieza | Otro administrador ya la ha revisado. La lista se ha actualizado. |
+| `no_pendiente` | hint | Enviar o corregir una limpieza que ya no está pendiente ni rechazada | Esta limpieza ya no se puede enviar. La lista se ha actualizado. |
+| `no_suya` | hint | Tocar una limpieza que hizo otra persona | Esta limpieza la ha hecho otra persona. No puedes cambiarla. |
+| `sin_puntos` | hint | Enviar un coche que no tiene puntos de limpieza activos | Este coche no tiene puntos de limpieza activos y no se puede enviar. Avisa al jefe. |
+| `incompleta` | hint | Enviar con algún punto sin marcar, o con una foto que pide el punto y falta en el almacenamiento | Faltan puntos o fotos por completar. Revísalos y vuelve a intentarlo. |
+| `propia` | hint | El jefe intenta aprobar o rechazar una limpieza que él mismo hizo | No puedes aprobar ni rechazar una limpieza que hiciste tú. La tiene que revisar otro administrador. |
+| `sin_comentario` | hint | Rechazar sin escribir el comentario | Escribe qué hay que corregir para poder rechazarla. |
+| `cerrada` | hint | Cambiar resultados o fotos de una limpieza ya enviada o aprobada | Esta limpieza ya está enviada o aprobada y no admite cambios. |
+| `foto_invalida` | hint | La foto no pertenece a esta limpieza | Esta foto no corresponde a esta limpieza. Vuelve a hacerla desde la ficha del coche. |
+| `formato_foto` | Storage (sin hint) | El tipo de foto no está admitido (no jpeg ni webp, por ejemplo HEIC en un ordenador). Storage responde 415 | Este formato de foto no vale. Hazla con la cámara del móvil. |
+| `tamano_foto` | Storage (sin hint) | La foto supera el límite del bucket (10 MB). Storage responde 413 | La foto es demasiado grande. Vuelve a hacerla con la cámara del móvil. |
+| `sin_conexion` | cliente | La petición no llega al servidor | Sin conexión. No se ha guardado nada. Vuelve a intentarlo cuando vuelva la red. |
+| `desconocido` | cualquiera | Cualquier otro fallo, o un SQLSTATE sin traducción | Algo no ha funcionado. Vuelve a probar en un momento. Si vuelve a pasar, avisa al jefe. |
+
+Uso: en la ficha, el mensaje aparece sobre el botón «Marcar como limpio» con el prefijo visible «No se ha enviado.» solo si cabe; si no, va solo. En la revisión, con «No se ha aprobado.» o «No se ha rechazado.». Lo hecho no se pierde en ningún caso.
+
+**Lo que la base de datos no puede señalar** (la app lo resuelve en el cliente):
+
+1. **Un cambio que la RLS deja en 0 filas no da error.** La app pide `.select()` después de cada escritura y, si vuelve vacío, trata el caso así: en la ficha y en la revisión, `no_suya` si la limpieza no es de quien la toca; `ya_revisada` si ya no está enviada porque otro la revisó. En la lista de Esta semana, un vacío se trata como «ya no se puede enviar» (`no_pendiente`) y se refresca.
+2. **`formato_foto` y `tamano_foto` no vienen de `error.hint`.** Llegan del servicio de Storage, con el código 415 (tipo no admitido) o 413 (tamaño). La app los traduce a su texto por el código HTTP.
+3. **Las violaciones de RLS llegan como 42501** y se traducen siempre a `sin_permiso`. No hace falta un hint para ellas.
+4. **Sin hint, manda el SQLSTATE.** Si la base de datos no envía hint, la app mira el código de error: 23514 con la restricción `limpiezas_rechazo_con_comentario` es `sin_comentario`; 23514 con `limpiezas_nadie_se_revisa` es `propia`. Cualquier otro caso, `desconocido`.
+
+---
+
+## 9. Confirmaciones, avisos de cambios y diálogos
+
+| Clave | Texto | Dónde | Nota |
+|---|---|---|---|
+| `limpieza.salir.titulo` | ¿Salir sin guardar? | `AlertDialog` al salir de la ficha con un guardado en curso o fallido | Mismo texto que en la cabecera de Nave. |
+| `limpieza.salir.texto` | Hay algo que todavía no se ha guardado. Si sales ahora, se puede perder. | Descripción | |
+| `limpieza.salir.seguir` | Seguir editando | Botón por defecto, con el foco | Mismo texto que en Nave. |
+| `limpieza.salir.confirmar` | Salir sin guardar | Botón de salida | |
+| `limpieza.salir.beforeunload` | (sin texto propio) | Al cerrar o recargar la pestaña | El navegador muestra su propio aviso. No se personaliza. |
+| `limpieza.baja.*` | Ver sección 7 | Baja de un coche | Confirmación con «Dar de baja». |
+| `limpieza.rechazo.*` | Ver sección 5.3 | Rechazo con comentario | Es el único diálogo que pide texto antes de actuar. |
+| Aprobar | Ver decisión D3 | Sección 11 | |
+| Enviar | Ver decisión D5 | Sección 11 | |
+
+No hay confirmación para borrar fotos: se hace de forma automática a los 90 días (fase 6) y no se pide nada al jefe.
+
+---
+
+## 10. Atributos accesibles, `title` y `alt`
+
+| Dónde | Texto | Atributo | Nota |
+|---|---|---|---|
+| Enlace de la barra y pestaña | Limpieza, {n} por revisar | Nombre accesible | Sin contador: «Limpieza». |
+| Distintivo del contador | {n} o 9+ | Oculto a lectores (`aria-hidden`) | El número va en el nombre del enlace. |
+| Subnavegación | Secciones de Limpieza | `aria-label` de `nav` | `aria-current="page"` en la activa. |
+| Logo (rol `limpieza`) | Verdnatura, Limpieza | `aria-label` | |
+| Tarjeta de coche | Ver `limpieza.tarjeta.aria` | Nombre del enlace | Toda la tarjeta es el enlace. |
+| Casilla de un punto | El nombre del punto (visible) | `label` asociada | No hace falta texto extra. |
+| Botón de foto | Hacer foto de {punto} / Repetir foto de {punto} | `aria-label` | |
+| Miniatura de foto en la ficha | Foto de {punto} | `alt` | |
+| Foto grande de la revisión | {punto}, {coche}, martes {fecha} | `alt` | |
+| Diálogo de la foto | Foto anterior / Foto siguiente | `aria-label` de los `Button outline` del pie del diálogo | |
+| Línea «Falta» | Vinculada al botón | `aria-describedby` | No usar `title`: no se ve en el móvil. |
+| Botón «Marcar como limpio» desactivado | Su motivo va en la línea de «Falta» | `aria-describedby` | |
+| Menú de un coche (Gestión) | Opciones de {coche} | `aria-label` del botón | |
+| Subir y bajar | Subir {coche} / Bajar {coche} | `aria-label` | |
+| Cerrar un diálogo | Cerrar | `aria-label` o texto oculto | Sustituye al «Close» de `ui/dialog` y `ui/sheet`. |
+| Icono de carga | Cargando… | Texto oculto con `role="status"` | |
+| Enlace «Volver» | Volver a {destino} | `aria-label` | Visible: «‹ {destino}». |
+
+Regla de `title`: solo en los botones de icono que no tienen texto visible, y sin decir nada que no diga el `aria-label`.
+
+---
+
+## 11. Decisiones D1 a D6 (pendientes de Alberto)
+
+Para cada una: el texto de la propuesta recomendada y la alternativa. Marcado con **[Recomendada]** y **[Alternativa]**.
+
+### D1. Móvil del administrador: Limpieza en la rejilla de 5
+
+- **[Recomendada]** Pestaña «Limpieza» en lugar de «Exportar». «Exportar» pasa al menú ☰ solo en móvil.
+  - Pestaña: «Limpieza» (`limpieza.nav.apartado`), con su contador.
+  - Menú ☰ en móvil: «Exportar» (`limpieza.menu.exportar` sirve de modelo; la clave real es `menu.exportar`).
+- **[Alternativa]** Rejilla de 6 columnas. El texto no cambia: pestaña «Limpieza» y «Exportar» en la barra. Solo cambia el número de pestañas.
+
+### D2. Menú ☰ del empleado
+
+- **[Recomendada]** Se muestra «Cambiar mi contraseña» (`menu.contrasena`), además de tema, instalar y salir.
+- **[Alternativa]** Se quita la opción. El texto que lo sustituye, en la ayuda del menú o en la pantalla de acceso:
+  - «Si olvidas la contraseña, pide al jefe que te ponga una nueva.»
+
+### D3. Aprobar sin confirmación
+
+- **[Recomendada]** Aprobar sin diálogo, con deshacer durante 5 segundos. La escritura se hace al acabar ese tiempo, así que «aprobada» sigue siendo definitiva.
+  - Toast: «{coche} aprobado» con el botón «Deshacer».
+  - Si se deshace: toast «Aprobación cancelada. {coche} sigue por revisar.».
+- **[Alternativa A]** Diálogo antes de aprobar.
+  - Título: ¿Aprobar la limpieza de {coche}?
+  - Descripción: Una vez aprobada, no se puede deshacer.
+  - Botones: Cancelar / Aprobar.
+- **[Alternativa C]** Sin confirmación ni deshacer. Solo el toast «{coche} aprobado».
+
+### D4. Qué cuenta el contador
+
+- **[Recomendada]** Solo las enviadas que este jefe puede revisar. El texto no cambia: «Limpieza, {n} por revisar».
+- **[Alternativa]** Todas las enviadas. El mismo texto, con el número que incluya también las suyas.
+
+### D5. Enviar sin confirmación
+
+- **[Recomendada]** «Marcar como limpio» envía directamente. Toast: «{coche} enviado al jefe».
+- **[Alternativa]** Diálogo antes de enviar.
+  - Título: ¿Enviar {coche} al jefe?
+  - Descripción: Lo revisará el jefe. Si algo está mal, lo devolverá con un comentario.
+  - Botones: Cancelar / Enviar al jefe.
+
+### D6. Coches dados de baja con una limpieza sin enviar
+
+- **[Recomendada]** Dejan de salir en Esta semana y en el contador. Quedan en el historial con la marca «de baja». Texto del diálogo de baja: «La limpieza de este martes deja de salir en Esta semana.».
+- **[Alternativa]** Siguen saliendo, con la marca «De baja», hasta que alguien las envíe.
+  - Texto del diálogo de baja: «La limpieza de este martes sigue en Esta semana hasta que se envíe.».
+  - Distintivo en la tarjeta: «De baja».
+
+---
+
+## 12. Textos fuera de Limpieza que afectan a Limpieza
+
+Estos son cambios de otros apartados que Limpieza necesita. No se tocan en este documento.
+
+| Texto | Dónde | Cambio propuesto | Quién |
+|---|---|---|---|
+| «Close» (texto oculto) | `src/components/ui/dialog.tsx`, `src/components/ui/sheet.tsx` | «Cerrar» | `ingeniero-frontend` (fase 3) |
+| `ROLES` | `src/usuarios/useUsuarios.ts` | Añadir `limpieza` (ver `rol.limpieza.*`) | `ingeniero-frontend` (paso 3.2) |
+| Aviso de error con `err.message` | Varios apartados (Nave, Artículos, Exportar) | Limpieza no copia ese patrón; usa la tabla de la sección 8 | Todos los agentes de Limpieza |
+
+---
+
+## 13. Notas de consistencia y pendiente antes de la fase 3
+
+Diferencias entre `DISENO.md` y `FICHA.md` que se han resuelto aquí, y que conviene confirmar:
+
+1. **«Retrasada» en enviadas.** `DISENO.md` §4.1 marca «Retrasada» en una enviada del martes 1. La FICHA (§4) la define solo para pendientes o rechazadas. Aquí se sigue la FICHA: las enviadas no llevan «Retrasada» (la fecha ya dice el día). Confirmada por `disenador-ux`: ninguna enviada lleva «Retrasada».
+2. **«Esta semana» en la subnavegación.** Son 11 caracteres; `DISENO.md` pedía unos 10. Se mantiene el nombre de la FICHA. Si no cabe en una línea a 375 px, se admiten dos líneas; no se acorta.
+3. **Hora de envío.** `DISENO.md` escribía «Enviada hoy 10:42» (§2.1) y «Enviada hoy a las 10:42» (§3.4). Unificado: «Enviada hoy a las 10:42», también en las listas. «Ayer» se sustituye por la fecha.
+4. **Título de Gestión.** `DISENO.md` usa «Gestión». Se propone «Gestión de Limpieza», igual que «Historial de Limpieza», para que el h1 diga de qué apartado es.
+5. **Reintentar y volver a probar.** Se usan dos verbos distintos (sección 0). `DISENO.md` mezclaba «Reintentar» y «Volver a probar» en la misma pantalla.
+6. **«Jefe» y «Administrador».** Limpieza habla del «jefe». La app de almacén llama «Administrador» al rol en Usuarios y en el menú. Se mantiene el nombre del rol. Si Alberto prefiere «Jefe» también en el menú, es un cambio de `ROLES`, no de Limpieza.
+7. **Códigos de error.** Fijados por la auditoría de seguridad y aplicados en la sección 8. Cada `RAISE EXCEPTION` lleva un mensaje en español y un código estable en `HINT` (llega como `error.hint` en supabase-js). La app traduce el código y no muestra el mensaje de la base de datos. Los nuevos son `sin_puntos` y `foto_invalida`.
+8. **Aprobar y la FICHA.** La FICHA dice que «aprobada» es definitiva (propuesta). Con D3 recomendada (deshacer de 5 segundos), eso se cumple solo si la escritura se hace al acabar ese tiempo. Confirmar en D3.
+9. **Color de «Enviada».** Sin token nuevo. El distintivo «Enviada» va en la pastilla en tinta del rol administrador (DISENO §11.2) y la banda de la ficha es neutra, `bg-muted/40` (DISENO §11.5). El texto no cambia en ningún sitio.
+
+Pendiente antes de la fase 3:
+
+- Alberto decide D1 a D6 (sección 11). Si no responde, se implementan las recomendadas.
+- Quien implemente cambia el «Close» de `ui/dialog` y `ui/sheet` por «Cerrar» (sección 12).

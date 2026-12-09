@@ -6,7 +6,7 @@ export const FUNCIONES: Record<"codigosQR" | "limpieza", boolean> = {
    * Apartado Limpieza de coches eléctricos (docs/limpieza/FICHA.md).
    * true: lo ven los administradores y el rol limpieza. false: no sale en ningún menú, /limpieza
    * lleva al inicio y el empleado de limpieza ve «Limpieza no está disponible».
-   * Apagado hasta la fase 4: la página de la fase 3 todavía no tiene pantallas de verdad.
+   * Apagado hasta el recorrido en el navegador de la fase 4 (paso 4.4 de docs/limpieza/FICHA.md).
    */
   limpieza: false,
 };

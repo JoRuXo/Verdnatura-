@@ -11,7 +11,22 @@ const RELEER: Record<string, string[]> = {
   existencias: ["articulos"],
   elementos_mapa: ["elementos_mapa"],
   historial: ["historial"],
+  // Limpieza: todas sus consultas cuelgan de la clave "limpieza" (src/limpieza/useLimpieza.ts)
+  limpiezas: ["limpieza"],
+  limpieza_resultados: ["limpieza"],
 };
+
+const TABLAS_ALMACEN = ["articulos", "existencias", "elementos_mapa", "historial"];
+const TABLAS_LIMPIEZA = ["limpiezas", "limpieza_resultados"];
+
+/**
+ * Tablas que escucha cada persona: solo las que puede leer. Así el empleado de
+ * limpieza no se suscribe al almacén y el rol equipo no se suscribe a Limpieza.
+ */
+export const tablasTiempoReal = (almacen: boolean, limpieza: boolean) => [
+  ...(almacen ? TABLAS_ALMACEN : []),
+  ...(limpieza ? TABLAS_LIMPIEZA : []),
+];
 
 type Conexion = "conectando" | "conectado" | "sin-conexion";
 let conexion: Conexion = "conectando";
@@ -34,10 +49,14 @@ export function useConexionTiempoReal() {
   );
 }
 
-export function useTiempoReal() {
+export function useTiempoReal(tablas: string[]) {
   const queryClient = useQueryClient();
+  // La lista cambia de referencia en cada render: el canal depende de su contenido
+  const clave = tablas.join(",");
 
   useEffect(() => {
+    const escuchadas = clave ? clave.split(",") : [];
+    if (!escuchadas.length) return;
     const pendientes = new Set<string>();
     let espera: number | undefined;
     // Una ráfaga de cambios (p. ej. guardar el mapa) se junta en una sola lectura
@@ -50,14 +69,16 @@ export function useTiempoReal() {
       }, 300);
     };
 
-    let canal = supabase.channel("cambios-verdnatura");
-    for (const tabla of Object.keys(RELEER)) {
+    // Un nombre por combinación de tablas: si cambian (p. ej. se enciende Limpieza), no se
+    // reutiliza el canal anterior mientras se está cerrando
+    let canal = supabase.channel(`cambios-verdnatura:${clave}`);
+    for (const tabla of escuchadas) {
       canal = canal.on("postgres_changes", { event: "*", schema: "public", table: tabla }, () => releer(tabla));
     }
     canal.subscribe((estado) => {
       if (estado === "SUBSCRIBED") {
         // Al volver la conexión puede haberse perdido algún aviso: se relee todo
-        if (conexion === "sin-conexion") Object.keys(RELEER).forEach(releer);
+        if (conexion === "sin-conexion") escuchadas.forEach(releer);
         ponerConexion("conectado");
       } else if (estado === "CHANNEL_ERROR" || estado === "TIMED_OUT" || estado === "CLOSED") {
         ponerConexion("sin-conexion");
@@ -68,5 +89,5 @@ export function useTiempoReal() {
       window.clearTimeout(espera);
       void supabase.removeChannel(canal);
     };
-  }, [queryClient]);
+  }, [queryClient, clave]);
 }

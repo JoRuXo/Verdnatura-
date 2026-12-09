@@ -8,7 +8,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ProveedorSesion, useSesion, type Rol } from "@/auth/sesion";
 import { LimpiezaNoDisponible, PantallaEntrada } from "@/auth/PantallaEntrada";
 import { veAlmacen, veLimpieza } from "@/auth/acceso";
-import { useTiempoReal } from "@/lib/tiempoReal";
+import { tablasTiempoReal, useTiempoReal } from "@/lib/tiempoReal";
 import { FUNCIONES } from "@/funciones";
 import ErrorBoundary from "./components/ErrorBoundary";
 import Nave from "./pages/Nave.tsx";
@@ -24,8 +24,8 @@ const Limpieza = lazy(() => import("./limpieza/PaginaLimpieza.tsx"));
 const queryClient = new QueryClient();
 
 /** Escucha los cambios que hacen los demás y refresca lo que haga falta. */
-function TiempoReal() {
-  useTiempoReal();
+function TiempoReal({ tablas }: { tablas: string[] }) {
+  useTiempoReal(tablas);
   return null;
 }
 
@@ -92,10 +92,13 @@ export function Rutas({ rol }: { rol: Rol }) {
 function Puerta() {
   const sesion = useSesion();
   if (sesion.estado !== "dentro") return <PantallaEntrada />;
+  const { rol } = sesion.perfil;
+  // Cada rol escucha solo las tablas que puede leer: el empleado de limpieza no
+  // se suscribe al almacén, ni el rol equipo a Limpieza
+  const tablas = tablasTiempoReal(veAlmacen(rol), veLimpieza(rol, FUNCIONES.limpieza));
   return (
     <>
-      {/* El rol limpieza no lee tablas del almacén: no se suscribe a ellas */}
-      {veAlmacen(sesion.perfil.rol) && <TiempoReal />}
+      {tablas.length > 0 && <TiempoReal tablas={tablas} />}
       <Rutas rol={sesion.perfil.rol} />
     </>
   );

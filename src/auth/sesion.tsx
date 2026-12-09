@@ -2,12 +2,13 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { useQueryClient } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { aRol, type Rol } from "./acceso";
 
 // Quién ha entrado en la app. Cada persona tiene su usuario (correo y
 // contraseña de Supabase Auth) y un perfil con su nombre, que es el que apunta
-// el historial, y su rol.
+// el historial, y su rol: «admin», «equipo» o «limpieza» (solo ve Limpieza).
 
-export type Rol = "admin" | "equipo";
+export type { Rol };
 
 export type Perfil = {
   id: string;
@@ -33,7 +34,7 @@ const ContextoSesion = createContext<Contexto | null>(null);
 
 const aPerfil = (f: { id: string; nombre: string; email: string; rol: string; activo: boolean }): Perfil => ({
   ...f,
-  rol: f.rol === "admin" ? "admin" : "equipo",
+  rol: aRol(f.rol),
 });
 
 async function leerPerfil(sesion: Session): Promise<EstadoSesion> {

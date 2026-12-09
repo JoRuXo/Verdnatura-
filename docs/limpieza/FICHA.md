@@ -23,9 +23,9 @@ Los martes, el empleado de limpieza limpia los coches eléctricos de la empresa 
 
 ## 3. Fuera de alcance (esta versión)
 - Avisos por correo, push o mensajería: solo contador en la app.
-- Aprobación automática o con IA. *Propuesta, por confirmar con Alberto:* la IA, cuando llegue, solo avisará de foto dudosa y nunca aprobará.
+- Aprobación automática o con IA. *Decidido por Alberto (2026-12-09):* la IA, cuando llegue, solo avisará de foto dudosa y nunca aprobará.
 - Otros días distintos del martes, turnos o varios empleados con reparto de coches.
-- Deshacer una aprobación. *Propuesta, por confirmar con Alberto:* «aprobada» es definitiva.
+- Deshacer una aprobación. *Decidido por Alberto (2026-12-09):* «aprobada» es definitiva.
 - Fotos en el informe Excel: el informe lleva datos, no imágenes.
 - El rol `equipo` no participa en Limpieza.
 
@@ -39,7 +39,7 @@ Los martes, el empleado de limpieza limpia los coches eléctricos de la empresa 
 | Resultado | Lo hecho en un punto de una limpieza: marcado y, si hace falta, su foto. Tabla `limpieza_resultados`. |
 | Estado `pendiente` | Creada y sin enviar. |
 | Estado `enviada` | El empleado la marcó como limpia con todo completo. Espera revisión. |
-| Estado `aprobada` | El jefe la dio por buena. Definitiva (propuesta, por confirmar con Alberto). |
+| Estado `aprobada` | El jefe la dio por buena. Definitiva (decidido por Alberto el 2026-12-09). |
 | Estado `rechazada` | El jefe la devolvió con comentario. Se puede corregir y volver a enviar. |
 | «Retrasada» | No es un estado guardado: es una marca visual. Una limpieza `pendiente` o `rechazada` cuya semana ya ha pasado (hoy, en hora de Ámsterdam, es posterior a su martes). |
 
@@ -58,6 +58,7 @@ Los permisos reales están en la base de datos (RLS y triggers). La interfaz sol
 | Cambiar resultados o fotos de una limpieza enviada o aprobada | No | No | No |
 | Enviar («Marcar como limpio») | Sí, solo en las suyas y con todo completo | Sí, solo en las suyas y con todo completo | No |
 | Aprobar o rechazar | Sí, salvo las que limpió él | No | No |
+| Reasignar una limpieza `rechazada` cuyo autor ya no tiene acceso (baja o cambio de rol), con `reasignar_limpieza()` | Sí, a una persona activa con rol `limpieza` o `admin` que no sea quien la rechazó | No | No |
 | Borrar fotos caducadas (bucket y `vaciar_fotos()`) | Sí | No | No |
 | Informe Excel de Limpieza | Sí | No | No |
 | Gestionar usuarios y asignar el rol `limpieza` | Sí (tras publicar la fase 3) | No | No |
@@ -77,9 +78,10 @@ Detalle en la migración de la fase 2. Una sola migración nueva; las aplicadas 
 - **Reglas en un trigger `BEFORE UPDATE` de `limpiezas`:** envío solo desde pendiente o rechazada, solo en las suyas y con todo completo; revisión solo desde enviada, nunca por quien limpió; rechazo con comentario.
 - **`preparar_semana()`:** `SECURITY DEFINER`, comprueba `en_limpieza()` dentro y no tiene `EXECUTE` para `anon`. Llama a `preparar_semana_interna()`, que crea las filas del martes de la semana para los coches activos, sin duplicar, y que ningún rol de la app puede ejecutar. pg_cron llama a la interna los martes; la app llama a `preparar_semana()` de respaldo al abrir la sección.
 - **Bucket privado `fotos-limpieza`:** 10 MB, jpeg y webp. Fotos con enlace firmado, como `fotos-articulos`. Sin política de `UPDATE`: una foto no se sobrescribe, se sube otra.
-- **`fotos_caducadas()`:** rutas de fotos cuyo `limpiado_en` tiene más de 90 días, solo de limpiezas `aprobada` o `rechazada`. Las `enviada` sin revisar se conservan. Solo para `admin`.
-- **`vaciar_fotos(rutas)`:** `SECURITY DEFINER`, solo para `admin`. Vacía `ruta_foto` de esas rutas después de que la app las borre del bucket. Es la única vía para tocar resultados de una limpieza cerrada.
-- **Historial: tabla propia `limpieza_eventos`:** id, limpieza_id, coche_nombre, semana, accion (`enviada`, `aprobada`, `rechazada`), autor (con `autor_peticion()`), comentario, fecha. La escribe solo un trigger `SECURITY DEFINER`; se lee con `en_limpieza()`. La tabla `historial` y su política no se tocan, así el rol `equipo` no ve nada de Limpieza. El nombre de quien limpió y de quien revisó sale de `limpieza_eventos.autor`, y así el empleado también lo ve.
+- **`fotos_caducadas()`:** rutas de fotos de limpiezas `aprobada` o `rechazada` cuya última revisión (`revisado_en`) tiene más de 90 días, y solo fotos subidas hace más de 90 días (`storage.objects.created_at`): una foto nunca se borra antes de 90 días desde que se subió. Las `enviada` sin revisar se conservan. Solo para `admin`. (Hasta M6 contaba desde `limpiado_en`.)
+- **`vaciar_fotos(rutas)`:** `SECURITY DEFINER`, solo para `admin`. Vacía `ruta_foto` de esas rutas después de que la app las borre del bucket, con las mismas condiciones que `fotos_caducadas()`. Es la única vía para tocar resultados de una limpieza cerrada.
+- **`reasignar_limpieza(limpieza, persona)`** (M5): `SECURITY DEFINER`, solo para `admin`. Pasa una limpieza `rechazada` a otra persona cuando quien la hizo ya no está activo o ya no tiene rol `admin` ni `limpieza`. Solo cambia `limpiado_por` y deja el evento `reasignada`.
+- **Historial: tabla propia `limpieza_eventos`:** id, limpieza_id, coche_nombre, semana, accion (`enviada`, `aprobada`, `rechazada` y, desde M5, `reasignada`), autor (con `autor_peticion()`), comentario, fecha. La escribe solo un trigger `SECURITY DEFINER`; se lee con `en_limpieza()`. La tabla `historial` y su política no se tocan, así el rol `equipo` no ve nada de Limpieza. El nombre de quien limpió y de quien revisó sale de `limpieza_eventos.autor`, y así el empleado también lo ve.
 - **Tiempo real:** `limpiezas` y `limpieza_resultados`.
 - **Copia nocturna:** `hacer_copia()` conserva sus claves actuales y añade `coches`, `limpieza_puntos`, `limpiezas`, `limpieza_resultados` y `limpieza_eventos` (sin las fotos).
 
@@ -128,7 +130,7 @@ Todas las fases cierran igual: `npm test`, `npm run lint` y `npm run build` en v
 - [ ] `limpieza_eventos` guarda una fila al enviar, aprobar y rechazar (con el comentario y el autor de `autor_peticion()`). Solo la escribe el trigger; ningún rol inserta, cambia ni borra desde la app. Se lee con `en_limpieza()`.
 - [ ] La tabla `historial`, su CHECK y su política quedan como están.
 - [ ] El bucket `fotos-limpieza` es privado, admite hasta 10 MB y solo jpeg y webp. Lee `en_limpieza()`, sube `limpieza` o `admin`, borra solo `admin` y no tiene política de `UPDATE`.
-- [ ] `fotos_caducadas()` solo responde al `admin` y devuelve solo rutas de limpiezas `aprobada` o `rechazada` cuyo `limpiado_en` tiene más de 90 días. Las `enviada` sin revisar no salen.
+- [ ] `fotos_caducadas()` solo responde al `admin` y devuelve solo rutas de limpiezas `aprobada` o `rechazada` cuyo `limpiado_en` tiene más de 90 días. Las `enviada` sin revisar no salen. (M6 cambia el cálculo: ver «Cambios M5 y M6».)
 - [ ] `vaciar_fotos(rutas)` es `SECURITY DEFINER`, solo responde al `admin` y solo vacía `ruta_foto` de las rutas que devolvería `fotos_caducadas()`.
 - [ ] `limpiezas` y `limpieza_resultados` están en la publicación de tiempo real.
 - [ ] La copia nocturna (`hacer_copia()`) conserva todas sus claves actuales y añade `coches`, `limpieza_puntos`, `limpiezas`, `limpieza_resultados` y `limpieza_eventos` (sin las fotos).
@@ -139,15 +141,36 @@ Todas las fases cierran igual: `npm test`, `npm run lint` y `npm run build` en v
 
 Nota: no se crea ninguna cuenta con el rol `limpieza` ni se asigna ese rol a nadie hasta que la fase 3 esté publicada. Antes, la app no sabría qué mostrarle.
 
+### Cambios M5 y M6 (decididos por Alberto el 2026-12-09)
+Estado: **hechos y aplicada en Supabase el 2026-12-09 (versión `20261209145810`, «limpieza_reasignar_y_fotos») tras dos ensayos que pasaron completos (pruebas de M5 y M6, y otra vez las de la fase 2)**. Migración `supabase/migrations/20261210000000_limpieza_reasignar_y_fotos.sql`; pruebas `supabase/pruebas/limpieza_m5_m6.sql`, que se ejecutan después de las dos migraciones de Limpieza. La migración redefine el trigger `limpieza_reglas()` sin el TODO M5 (la migración de la fase 2 ya está aplicada y no se edita).
+
+M5. Reasignar una limpieza rechazada:
+- [ ] Solo un `admin` activo llama a `reasignar_limpieza()`; `anon` no tiene `EXECUTE` y los demás roles reciben `sin_permiso`.
+- [ ] Solo se reasigna una limpieza `rechazada` (`no_rechazada`; si no existe, `no_existe`).
+- [ ] Solo si quien la hizo ya no está activo o ya no tiene rol `admin` ni `limpieza` (`autor_activo`).
+- [ ] La persona nueva tiene que estar activa con rol `limpieza` o `admin` (`persona_invalida`) y no puede ser quien la rechazó (`es_revisor`).
+- [ ] Solo cambia `limpiado_por`: estado, fecha de limpieza, revisor, fecha de revisión y comentario se quedan.
+- [ ] Cambiar `limpiado_por` a mano sigue prohibido, también con la marca de transacción puesta a mano (`sin_permiso`).
+- [ ] Tras reasignar, la persona nueva puede corregir, subir fotos y reenviar; la antigua no, aunque vuelva a estar activa (`no_suya`).
+- [ ] Queda un evento `reasignada` en `limpieza_eventos`, con el autor de `autor_peticion()` y de quién a quién.
+
+M6. Fotos a los 90 días:
+- [ ] `fotos_caducadas()`, `vaciar_fotos()` y la vía de la marca del trigger de resultados cuentan los 90 días desde la última revisión (`revisado_en`), con las mismas condiciones en las tres.
+- [ ] Una foto nunca se borra antes de 90 días desde que se subió: la foto nueva de una rechazada antigua no sale en `fotos_caducadas()` ni se vacía.
+- [ ] Una foto caducada de verdad sí sale y se vacía, y el resultado conserva `hecho`.
+
+Deuda D cerrada en la misma migración: `semana_de()` ya no la ejecuta `anon`.
+
 ### Fase 3. Acceso y navegación
-- [ ] `Rol` es `"admin" | "equipo" | "limpieza"` y la pantalla Usuarios permite asignar `limpieza`, con su texto explicativo.
-- [ ] Editar el nombre de un usuario con rol `limpieza` conserva su rol.
-- [ ] `FUNCIONES.limpieza` enciende o apaga el apartado. Apagado, no aparece en ningún menú y `/limpieza` redirige al inicio.
-- [ ] Con el interruptor apagado, el rol `limpieza` ve «Limpieza no está disponible» con un botón Salir, sin bucle de redirecciones.
-- [ ] Dado un usuario `limpieza`, cuando entra, entonces cae en `/limpieza`; cualquier otra ruta le redirige ahí; el menú solo muestra tema, instalar y salir.
-- [ ] Dado un `admin`, entonces ve «Limpieza» en la barra de escritorio y en la navegación móvil, sin perder ningún apartado actual.
-- [ ] Dado un usuario `equipo`, entonces no ve «Limpieza» y `/limpieza` le redirige al inicio.
-- [ ] La ruta de Limpieza se carga de forma perezosa: el código de Limpieza no entra en el trozo inicial del almacén.
+Código hecho el 2026-12-09 (agente `limpieza`). Falta para cerrarla: recorrido con `estudio:prueba-navegador` (375 px, 768 px, 1024 px y escritorio, modo oscuro), `revisor` y commit.
+- [x] `Rol` es `"admin" | "equipo" | "limpieza"` y la pantalla Usuarios permite asignar `limpieza`, con su texto explicativo. *Prueba:* `src/auth/acceso.ts` (`Rol`, `aRol`), `ROLES.limpieza` en `src/usuarios/useUsuarios.ts`; test «hay tres roles, cada uno con su nombre y su texto» (`useUsuarios.test.ts`).
+- [x] Editar el nombre de un usuario con rol `limpieza` conserva su rol. *Prueba:* `aRol` en `aPerfil` y en `useUsuarios()`; tests «al leer la lista conserva el rol limpieza» y «al cambiarle el nombre se guarda con su rol, no como equipo» (`useUsuarios.test.ts`) y «rol guardado en perfiles» (`acceso.test.ts`).
+- [x] `FUNCIONES.limpieza` enciende o apaga el apartado. Apagado, no aparece en ningún menú y `/limpieza` redirige al inicio. *Prueba:* tests «apagada, Limpieza no sale en la barra» y «admin con Limpieza apagada: la rejilla de siempre» (`acceso.test.ts`) y «con Limpieza apagada, /limpieza le lleva al inicio» (`App.test.tsx`).
+- [x] Con el interruptor apagado, el rol `limpieza` ve «Limpieza no está disponible» con un botón Salir, sin bucle de redirecciones. *Prueba:* `LimpiezaNoDisponible` en `src/auth/PantallaEntrada.tsx` se pinta en lugar de las rutas; test «con el apartado apagado ve el aviso con Salir y no se le redirige» (`App.test.tsx`, también comprueba el foco en el h1).
+- [x] Dado un usuario `limpieza`, cuando entra, entonces cae en `/limpieza`; cualquier otra ruta le redirige ahí; el menú solo muestra tema, instalar y salir, y además «Cambiar mi contraseña» (decisión D2 de Alberto, 2026-12-09). *Prueba:* tests «cae en /limpieza al entrar» y «%s le lleva a /limpieza» con 7 rutas (`App.test.tsx`); «su menú solo tiene contraseña, instalar, tema y salir (D2)» (`BarraSuperior.test.tsx`).
+- [x] Dado un `admin`, entonces ve «Limpieza» en la barra de escritorio y en la navegación móvil, sin perder ningún apartado actual. Según D1, en el móvil ocupa el hueco de Exportar y Exportar pasa al menú ☰. *Prueba:* tests «ve Limpieza en la barra del ordenador sin perder ningún apartado» y «en el móvil, Limpieza ocupa el hueco de Exportar (D1) y Exportar pasa al menú» (`BarraSuperior.test.tsx`). Con cinco enlaces (solo el administrador), las etiquetas de la barra salen desde `lg` en lugar de `md` y el relleno ancho espera a `xl` (DISENO §1.5): calculado con las métricas de Poppins, a 768 px desbordaría unos 73 px y a 1024 px unos 19 px. Pendiente de confirmar con `estudio:prueba-navegador` a 768 y 1024 px.
+- [x] Dado un usuario `equipo`, entonces no ve «Limpieza» y `/limpieza` le redirige al inicio. *Prueba:* test «no ve Limpieza en ningún sitio y su rejilla no cambia» (`BarraSuperior.test.tsx`) y «%s le lleva al inicio» (`App.test.tsx`).
+- [x] La ruta de Limpieza se carga de forma perezosa: el código de Limpieza no entra en el trozo inicial del almacén. *Prueba:* `npm run build` genera `PaginaLimpieza-*.js` aparte; el texto de la página no está en `index-*.js`, que solo tiene `import("./PaginaLimpieza-….js")`. La lógica de acceso que necesita la barra vive en `src/auth/acceso.ts`, fuera de `src/limpieza/`.
 
 ### Fase 4. Flujo del empleado (móvil primero)
 - [ ] Código en `src/limpieza/`: `modelo.ts` (filas, estados, reglas puras), `useLimpieza.ts`, `fotos.ts` y las pantallas. `modelo.ts` tiene tests de: cálculo del martes de la semana, «retrasada», y cuándo se puede enviar.

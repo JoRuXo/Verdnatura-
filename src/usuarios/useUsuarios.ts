@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Perfil, Rol } from "@/auth/sesion";
+import { aRol } from "@/auth/acceso";
 
 // Gestión de usuarios (solo administradores). Las altas, contraseñas y el
 // acceso pasan por la función «usuarios» de Supabase, que es la que tiene la
@@ -11,7 +12,14 @@ export const CLAVE_USUARIOS = ["perfiles"] as const;
 export const ROLES: Record<Rol, { nombre: string; texto: string }> = {
   admin: { nombre: "Administrador", texto: "Edita el mapa, borra artículos y gestiona usuarios." },
   equipo: { nombre: "Equipo", texto: "Cuenta stock y crea o edita artículos." },
+  limpieza: { nombre: "Limpieza", texto: "Solo ve el apartado Limpieza de coches." },
 };
+
+/** Fila de `perfiles` → usuario de la app. El rol se conserva tal cual (también «limpieza»). */
+export const aUsuario = (f: { id: string; nombre: string; email: string; rol: string; activo: boolean; creado: string }): Usuario => ({
+  ...f,
+  rol: aRol(f.rol),
+});
 
 export type Usuario = Perfil & { creado: string };
 
@@ -21,7 +29,7 @@ export function useUsuarios() {
     queryFn: async (): Promise<Usuario[]> => {
       const { data, error } = await supabase.from("perfiles").select("id, nombre, email, rol, activo, creado").order("nombre");
       if (error) throw error;
-      return data.map((f) => ({ ...f, rol: f.rol === "admin" ? "admin" : "equipo" }));
+      return data.map(aUsuario);
     },
   });
 }

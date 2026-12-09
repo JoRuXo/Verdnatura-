@@ -46,12 +46,13 @@ const Aviso = ({ children }: { children: string }) => (
   </p>
 );
 
-/** Elegir rol: dos tarjetas con lo que puede hacer cada uno. */
+/** Elegir rol: una tarjeta por rol (administrador, equipo y limpieza) con lo que puede hacer cada uno. */
 function ElegirRol({ valor, onCambiar, bloqueado }: { valor: Rol; onCambiar: (r: Rol) => void; bloqueado?: string }) {
   return (
     <fieldset className="space-y-1.5">
       <legend className="text-sm font-medium">Rol</legend>
-      <div className="grid gap-2 sm:grid-cols-2">
+      {/* Una columna: en un diálogo de 448 px no caben tres tarjetas con su texto */}
+      <div className="grid gap-2">
         {(Object.keys(ROLES) as Rol[]).map((r) => (
           <label
             key={r}
@@ -78,7 +79,7 @@ function CampoContrasena({ id, valor, onCambiar }: { id: string; valor: string; 
     <div className="space-y-1.5">
       <Label htmlFor={id}>Contraseña provisional</Label>
       <div className="flex gap-2">
-        <Input id={id} value={valor} onChange={(e) => onCambiar(e.target.value)} autoComplete="off" spellCheck={false} className="font-medium" />
+        <Input id={id} value={valor} onChange={(e) => onCambiar(e.target.value)} autoComplete="off" spellCheck={false} className="h-11 font-medium" />
         <Button type="button" variant="outline" className="shrink-0 gap-1.5" onClick={() => onCambiar(generarContrasena())}>
           <RefreshCw className="h-4 w-4" /> Generar
         </Button>
@@ -451,7 +452,7 @@ const Usuarios = () => {
           </Button>
         </div>
 
-        <dl className="grid gap-2 text-sm sm:grid-cols-2">
+        <dl className="grid gap-2 text-sm sm:grid-cols-3">
           {(Object.keys(ROLES) as Rol[]).map((r) => (
             <div key={r} className="rounded-lg border px-3 py-2">
               <dt className="font-semibold">{ROLES[r].nombre}</dt>

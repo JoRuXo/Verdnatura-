@@ -13,7 +13,7 @@ Los martes, el empleado de limpieza limpia los coches eléctricos y lo demuestra
 |---|---|---|
 | 1 | Especificación: ficha, hoja de ruta y perfil del estudio | Hecha |
 | 2 | Base de datos: rol `limpieza`, tablas, reglas en triggers, RLS, bucket `fotos-limpieza`, semana de los martes | Hecha (ver abajo) |
-| 3 | Acceso y navegación: rol en la app, ruta `/limpieza`, el rol `limpieza` solo ve Limpieza | Pendiente |
+| 3 | Acceso y navegación: rol en la app, ruta `/limpieza`, el rol `limpieza` solo ve Limpieza Código hecho y revisado (2026-12-09), con D7 a D10 en toda la app. Apartado apagado (`FUNCIONES.limpieza = false`) hasta la fase 4. Falta recorrerla en el navegador con cuentas de prueba |
 | 4 | Flujo del empleado en el móvil: Esta semana, ficha del coche, fotos y envío | Pendiente |
 | 5 | Revisión del jefe, contador, historial y gestión de coches y puntos | Pendiente |
 | 6 | Informe Excel mensual y borrado de fotos a los 90 días | Pendiente |
@@ -32,9 +32,11 @@ Datos que se deciden al ver los coches (no bloquean): número y nombres de los c
 
 ### Lo que falta, en orden
 
-**A. Decisiones de Alberto (bloquean la fase 3)**
+**A. Decisiones de Alberto: tomadas el 2026-12-09, todas según la recomendación**
 
-| # | Decisión | Recomendación | Dónde |
+D7 a D10 se hacen en toda la app, en un cambio aparte. M5 y M6 van en una migración nueva, con su ensayo antes de aplicarla: **hechas y aplicada en Supabase el 2026-12-09 (versión `20261209145810`, «limpieza_reasignar_y_fotos») tras dos ensayos que pasaron completos (pruebas de M5 y M6, y otra vez las de la fase 2)** (`supabase/migrations/20261210000000_limpieza_reasignar_y_fotos.sql`, pruebas `supabase/pruebas/limpieza_m5_m6.sql`; criterios en FICHA §9, «Cambios M5 y M6»).
+
+| # | Decisión | Decidido | Dónde |
 |---|---|---|---|
 | D1 | En el móvil del administrador, Limpieza ocupa el hueco de Exportar, que pasa al menú ☰ | Sí | DISENO §10 |
 | D2 | El empleado conserva «Cambiar mi contraseña» en el menú | Sí | DISENO §10 |
@@ -45,9 +47,9 @@ Datos que se deciden al ver los coches (no bloquean): número y nombres de los c
 | D7 | Texto oscuro sobre los botones lima (el blanco no se lee bien: 2,06:1), **en toda la app** | Sí | DISENO §11.9 |
 | D8 | Gris del texto secundario un poco más oscuro, **en toda la app** | Sí | DISENO §11.9 |
 | D9 | Anillo de foco en lima oscuro, **en toda la app** | Sí | DISENO §11.9 |
-| M5 | Si se da de baja la cuenta del autor de una limpieza rechazada, nadie puede reenviarla | Que un administrador pueda reasignarla (migración nueva) | FICHA, auditoría |
+| M5 | Si se da de baja la cuenta del autor de una limpieza rechazada, nadie puede reenviarla | Que un administrador pueda reasignarla (migración nueva). Hecho con `reasignar_limpieza()` y aplicado. Falta la pantalla (fase 5) | FICHA §5, §6 y §9, auditoría |
 | D10 | Botones de 44 px (`size="lg"`) en Limpieza para usarlos con el dedo en el móvil; el resto de la app usa 40 px | 44 px en toda la app, en un cambio aparte, para no separar estilos | DISENO §11 |
-| M6 | Una limpieza rechazada hace más de 90 días pierde también las fotos nuevas que se suban al corregirla | Contar los 90 días desde la última revisión (migración nueva) | Revisión de la fase 2 |
+| M6 | Una limpieza rechazada hace más de 90 días pierde también las fotos nuevas que se suban al corregirla | Contar los 90 días desde la última revisión (migración nueva), y nunca borrar una foto antes de 90 días desde que se subió. Hecho y aplicado | Revisión de la fase 2, FICHA §6 y §9 |
 | P1 | La IA, cuando llegue, solo avisa y nunca aprueba | Sí | FICHA §3 |
 | P2 | «Aprobada» es definitiva | Sí (la base de datos ya lo aplica) | FICHA §3 |
 
@@ -72,7 +74,7 @@ Datos que se deciden al ver los coches (no bloquean): número y nombres de los c
 - Activar la protección de contraseñas filtradas en Supabase Auth. Es un ajuste de seguridad, así que lo decide y lo activa Alberto en el panel.
 
 **D. Deuda menor de la base de datos (para la próxima migración de Limpieza)**
-- `semana_de()` no quita `EXECUTE` a `anon` (es inofensiva, es una función pura).
+- ~~`semana_de()` no quita `EXECUTE` a `anon`~~: hecho y aplicado en la migración de M5 y M6.
 - Con el rol `limpieza`, cualquier cambio en `perfiles` responde «Tiene que quedar al menos un administrador» (lo bloquea, pero el mensaje confunde).
 - Los resultados no guardan quién marcó cada punto.
 

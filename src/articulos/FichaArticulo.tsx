@@ -196,7 +196,7 @@ export function FichaArticulo({ inicial, esNuevo, anadirEn, elementos, categoria
   return (
     <Sheet open onOpenChange={(abierto) => !abierto && cancelar()}>
       <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-lg">
-        <SheetHeader className="border-b px-5 py-4 text-left">
+        <SheetHeader className="border-b py-4 pl-5 pr-14 text-left sm:pl-5 sm:pr-14">
           <SheetTitle>{esNuevo ? "Nuevo artículo" : a.nombre || "Artículo"}</SheetTitle>
           <SheetDescription className="flex flex-wrap items-center gap-2">
             {esNuevo ? (

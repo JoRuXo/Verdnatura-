@@ -22,6 +22,7 @@ import { descargarCopia } from "@/lib/copia";
 import { useInstalacion } from "@/lib/instalar";
 import { useConexionTiempoReal } from "@/lib/tiempoReal";
 import { FUNCIONES } from "@/funciones";
+import { veAlmacen } from "@/auth/acceso";
 
 /**
  * Menú de la cabecera con lo que no tiene botón propio: la cuenta de quien ha
@@ -35,6 +36,8 @@ export function MenuGeneral({ children, className }: { children?: ReactNode; cla
   const perfil = usePerfil();
   const { salir } = useSesion();
   const esAdmin = perfil.rol === "admin";
+  // Decisión D2 de Alberto: el empleado de limpieza solo tiene contraseña, instalar, tema y salir
+  const qr = FUNCIONES.codigosQR && veAlmacen(perfil.rol);
   const [cambiandoContrasena, setCambiandoContrasena] = useState(false);
 
   const copia = async () => {
@@ -96,8 +99,8 @@ export function MenuGeneral({ children, className }: { children?: ReactNode; cla
 
           {children}
 
-          {(FUNCIONES.codigosQR || instalacion.puede) && <DropdownMenuSeparator />}
-          {FUNCIONES.codigosQR && (
+          {(qr || instalacion.puede) && <DropdownMenuSeparator />}
+          {qr && (
             <DropdownMenuItem onSelect={() => navigate("/qr")} className="gap-2">
               <QrCode className="h-4 w-4" /> Códigos QR de las zonas
             </DropdownMenuItem>

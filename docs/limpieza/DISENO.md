@@ -658,9 +658,11 @@ Atendido en la sección 11 (revisada el 2026-12-09). Esta lista es el encargo or
 
 ---
 
-## 10. Decisiones para el visto bueno de Alberto
+## 10. Decisiones de Alberto
 
-| # | Decisión | Propuesta | Alternativa |
+**Decidido el 2026-12-09:** se aceptan todas las propuestas de esta tabla y las de 11.9 (D7 a D9). D7 a D10 se hacen en toda la app, en un cambio aparte de Limpieza.
+
+| # | Decisión | Propuesta (aceptada) | Alternativa (descartada) |
 |---|---|---|---|
 | D1 | Móvil del administrador: Limpieza en la rejilla de 5 | Limpieza sustituye a Exportar; Exportar pasa al menú ☰ (solo móvil). `equipo` no cambia. | Rejilla de 6 columnas. |
 | D2 | Menú ☰ del empleado | Tema, instalar, Salir **y «Cambiar mi contraseña»** (la ficha dice solo tema, instalar y salir). | Quitar también cambiar contraseña: tendría que pedírsela al jefe. |
@@ -709,7 +711,7 @@ Contrastes calculados con la fórmula de WCAG 2.1 sobre los valores HSL de `src/
 | Filtros del historial | Chip de Artículos:18, chips de Historial:85 | `rounded-full border px-3 py-1 text-sm`; activo `border-primary bg-primary text-primary-foreground`; inactivo `bg-card hover:bg-accent` |
 | Botón principal | `ui/button` por defecto | `Button` (lima), a 44 px según D10 (11.7) |
 | Botón secundario | Cancelar de Usuarios:229 | `Button variant="outline"` |
-| Botón de icono (menú «...», Subir, Bajar) | Usuarios:349 | `Button variant="ghost" size="icon"` con `className="h-11 w-11"` (Usuarios lo ajusta igual, a `h-9 w-9`) |
+| Botón de icono (menú «...», Subir, Bajar) | Usuarios:349 | `Button variant="ghost" size="icon"` tal cual: mide 44 px desde D10 (11.7). Sin `h-9 w-9` como Usuarios |
 | Menú de cada fila | Usuarios:347-367 | `DropdownMenu`, `DropdownMenuItem className="gap-2"` con icono `h-4 w-4`; «Dar de baja» en `text-peligro-texto focus:text-peligro-texto`, como «Quitar acceso» |
 | Distintivo de estado | rol y «Sin acceso» de Usuarios:378-393 | ver 11.2 |
 | Aviso de error | `Aviso` de Usuarios:44 | `p role="alert"` `rounded-lg border border-peligro-borde bg-peligro-suave px-3 py-2 text-sm text-peligro-texto` |
@@ -816,7 +818,7 @@ Hoy no hay contador en la app. Lo más parecido, el número dentro de los chips 
 - Sin `viewport-fit=cover` en `index.html`, `env(safe-area-inset-bottom)` vale 0 (§8). El `max(…, 12px)` deja el margen mientras tanto.
 
 **Subnavegación de Limpieza:** es el `Enlace` de `BarraSuperior.tsx` repetido en una fila. `nav.grid grid-cols-2|4 border-b`; cada enlace `relative flex h-11 items-center justify-center gap-2 font-semibold`:
-- Activo: `text-foreground` y la raya de la barra, `absolute inset-x-2.5 bottom-0 h-[3px] rounded-t-full bg-primary`.
+- Activo: `text-foreground` y la raya de la barra, `absolute inset-x-2.5 bottom-0 h-[3px] rounded-t-full bg-marca-lima-oscuro dark:bg-primary`.
 - Inactivo: `text-marca-gris hover:text-foreground dark:text-muted-foreground dark:hover:text-foreground`.
 - Tamaño de letra: desde `sm`, el de la barra (`text-[13px] tracking-[0.06em]`); por debajo de `sm`, el de las pestañas móviles (`text-[11px] tracking-[0.02em]`), porque a 375 px cada una de las 4 columnas mide unos 94 px y «Esta semana» (11 caracteres) a 13 px no cabe. Si tampoco cabe a 11 px, va en dos líneas sin acortarla (TEXTOS, sección 13, nota 2). Se comprueba a 375 px en la fase 3.
 
@@ -839,55 +841,69 @@ Hoy no hay contador en la app. Lo más parecido, el número dentro de los chips 
 
 ### 11.7 Tamaños
 
-- **Botones de 44 px: pendiente de Alberto (D10, sección 10).** El criterio de la fase 4 pide objetivos de 44 px y el `Button` por defecto mide 40. La propuesta es `size="lg"` (44 px), una variante que ya está en `ui/button` aunque hoy ninguna pantalla la usa; el estilo es el mismo, solo 4 px más alto. Pero usarlo solo en Limpieza haría que sus botones midan distinto que los del resto de la app, en contra de «un apartado más». Por eso no es una norma cerrada: o (a) `size="lg"` solo en Limpieza, o (b) 44 px en toda la app en un cambio aparte, y Limpieza hereda el tamaño por defecto. Donde este documento dice `size="lg"`, se lee «el botón de 44 px que decida D10».
-- **Botones de icono:** `size="icon"` con `className="h-11 w-11"`.
+- **Botones de 44 px: aplicado en toda la app (D10, 2026-12-09).** En `src/components/ui/button.tsx`, `size="default"` pasa de `h-10` a `h-11` y `size="icon"` de `h-10 w-10` a `h-11 w-11`. `lg` sigue en `h-11 px-8` (mismo alto, más relleno) y `sm` sigue en `h-9`. `AlertDialogAction` y `AlertDialogCancel` usan `buttonVariants()`, así que también miden 44. Limpieza usa el `Button` por defecto: donde este documento dice `size="lg"`, vale el tamaño por defecto (los dos miden 44 px; `lg` solo añade relleno lateral).
+- **Botones de icono:** `size="icon"` tal cual (44 px). Ya no hace falta `className="h-11 w-11"`.
+- **Quedan más pequeños** porque la pantalla fija la altura a mano (no se tocan pantalla por pantalla; van al backlog): `BarraSuperior.tsx` («Nuevo artículo» `h-10`, menú ☰ `h-9 sm:h-10`), `MenuGeneral.tsx` (`h-10 w-10`), los botones flotantes del mapa en `Nave.tsx` (`h-9 sm:h-10`), `BarraEdicion.tsx` y `PanelEdicion.tsx` (`h-9`, `h-8` y `size="sm"`), `FichaArticulo.tsx` (`size="sm"`, `h-9`, `h-7`), `ArmarioEditable.tsx` (`h-7`), `ControlesArticulo.tsx` (`h-9`, o `h-11` en grande), `Paneles.tsx` (`h-8`), `DetalleArticulo.tsx` (`h-7`), `Usuarios.tsx` (menú «...» `h-9`) y `CodigosQR.tsx` (`size="sm"`).
 - **Filas:** 64 px la de coche y 56 px la de punto sin foto (11.4); las de Gestión con `Switch`, `py-3` como en Usuarios.
 - **Espaciado:** solo medidas que ya usan esas pantallas. `gap-1` (icono del distintivo), `gap-x-2 gap-y-0.5` (nombre y distintivos), `gap-2` (pie y filtros), `gap-3` (fila y aviso), `px-4 py-3` (fila), `p-3` (aviso y banda), `space-y-2` (grupo), `space-y-5` (página) y `p-8` (estado vacío).
 
 ### 11.8 Botón de cierre de `Dialog` y `Sheet` (hallazgo 7 de D.1)
 
-**Hoy** (`src/components/ui/dialog.tsx:45-48` y `src/components/ui/sheet.tsx:60-63`):
-- la X mide 16 × 16 px, sin relleno;
-- su texto oculto dice «Close», en inglés;
-- en el diálogo lleva `data-[state=open]:bg-accent`, que la pinta siempre con fondo gris.
+**Aplicado en toda la app el 2026-12-09** (apartado C de `docs/PLANNING.md`, ligado a D10).
 
-**Propuesta para toda la app** (no solo Limpieza; solo propuesta, no se ha tocado). Es la forma de los botones de icono de la app (`rounded-full`, fondo `accent` al pasar el ratón) a 44 px:
+| | Antes | Ahora |
+|---|---|---|
+| Objetivo de la X | 16 × 16 px, sin relleno, `right-4 top-4` | 44 × 44 px (`h-11 w-11`), `right-2 top-2`, icono `h-4 w-4` centrado |
+| Forma | `rounded-sm opacity-70`; en el diálogo, `data-[state=open]:bg-accent` la pintaba siempre con fondo gris | La de los botones de icono: `rounded-full text-muted-foreground`, fondo `accent` y texto `foreground` al pasar el ratón |
+| Foco | `focus:ring-2` (también al hacer clic) | `focus-visible:ring-2 ring-ring ring-offset-2` (solo con teclado, en lima oscuro por D9) |
+| Texto oculto | «Close» | «Cerrar» (`comun.cerrar.aria`); el icono lleva `aria-hidden` |
 
-```tsx
-<DialogPrimitive.Close className="absolute right-2 top-2 inline-flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground ring-offset-background transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none">
-  <X className="h-4 w-4" aria-hidden="true" />
-  <span className="sr-only">Cerrar</span>
-</DialogPrimitive.Close>
-```
+- Las clases viven en un solo sitio, `src/components/ui/cerrar.ts` (`cerrarClase`), que usan `dialog.tsx` y `sheet.tsx`.
+- **Sigue siendo el último `button` hijo:** `Buscador.tsx:135` la oculta con `[&>button:last-child]:hidden` y `Paneles.tsx:206` la recoloca con `[&>button:last-child]:right-3 top-3`.
+- Hueco para la X en las cabeceras:
+  - `DialogHeader` y `SheetHeader`: `px-10` en el móvil (título centrado) y `sm:pl-0 sm:pr-10` desde `sm`. Con el `p-6` del diálogo, el título acaba a 64 px del borde y la X ocupa de 8 a 52 px: 12 px de aire (medido a 375 px y a 1024 px).
+  - `FichaArticulo.tsx:199`: `pl-5 pr-14` (y `sm:pl-5 sm:pr-14`, para ganar al `sm:pl-0` del componente). Título a 56 px del borde; la X, de 8 a 52.
+  - Ventana de zona, `Paneles.tsx:219`: la fila del título pasa de `pr-8` a `pr-14`.
+- `DialogFooter` y `SheetFooter` llevan ahora `gap-2` en el móvil (`sm:gap-0` desde `sm`): con los botones de 44 px apilados se tocaban. `DialogoExportar` ya lo hacía a mano; Contraseña y Usuarios lo heredan.
+- Para el visor de fotos de Limpieza (11.6) vale lo mismo que en la ventana de zona: con `[&>button:last-child]:right-3 top-3`, el título lleva `pr-14`.
+- Comprobado en el navegador integrado con un diálogo y un panel lateral de prueba montados en memoria (sin entrar con ninguna cuenta). Los diálogos reales de Usuarios, Exportar, Contraseña, la ventana de zona y la ficha de artículo necesitan sesión: quedan por ver con una cuenta de prueba.
 
-- El icono se queda en `h-4 w-4`, como el resto de iconos de botón de la app. El texto es `comun.cerrar.aria` de TEXTOS.
-- **Tiene que seguir siendo el último `button` hijo:** `Buscador.tsx:135` lo oculta con `[&>button:last-child]:hidden` y `Paneles.tsx:205` lo recoloca con `[&>button:last-child]:right-3 top-3`.
-- El título puede chocar con la X:
-  - `DialogHeader` necesita `pr-10` en `sm` y `px-10` en el móvil, donde el título va centrado.
-  - La cabecera de `FichaArticulo.tsx:199` necesita `pr-14`.
-- Comprobar con `estudio:prueba-navegador` los diálogos de Usuarios, Exportar, Contraseña, la ventana de zona y la ficha de artículo. Lo implementa `ingeniero-frontend`, en un cambio aparte de Limpieza.
+### 11.9 Contraste: decisiones de Alberto, aplicadas
 
-### 11.9 Contraste: hallazgos globales y decisiones de Alberto
+Alberto aprobó D7, D8 y D9 el 2026-12-09 y se aplicaron el mismo día en `src/index.css`, para toda la app. El lima de marca (`86 54% 51%`), Poppins y los radios no cambian.
 
-Medidos sobre los tokens actuales. No afectan solo a Limpieza: afectan a toda la app.
+**Norma:** D7, D8 y D9 son tokens globales: se aplican a toda la app por igual. **Nunca solo en Limpieza.** Limpieza usa los tokens tal como están.
 
-| Par | Contraste | Mínimo | Dónde se nota |
+**Tokens, antes y después:**
+
+| # | Token | Claro: antes → ahora | Oscuro: antes → ahora |
 |---|---|---|---|
-| Texto blanco sobre lima (`primary-foreground` sobre `primary`) | 2,06:1 | 4,5:1 | Todos los botones principales y los chips activos de la app («Marcar como limpio» y «Aprobar» incluidos) |
-| `muted-foreground` sobre `card` (claro) | 4,35:1 | 4,5:1 | Subtítulos y líneas secundarias de toda la app |
-| `muted-foreground` sobre `muted` (claro) | 4,07:1 | 4,5:1 | «Sin stock» de artículos, pastilla «Tú» de Usuarios |
-| Anillo de foco y raya del apartado activo, lima sobre blanco | 2,06:1 | 3:1 | Foco con teclado y raya de la barra en toda la app |
-| `correcto-texto` sobre `correcto-suave` | 4,63:1 | 4,5:1 | Pasa, pero sin margen: no aclarar ninguno de los dos |
+| D7 | `--primary-foreground` | `0 0% 100%` → `0 0% 10%` (tinta) | `0 0% 100%` → `0 0% 10%` |
+| D7 | `--success-foreground` y `--sidebar-primary-foreground` (también van sobre lima) | `0 0% 100%` → `0 0% 10%` | `0 0% 100%` → `0 0% 10%` |
+| D8 | `--muted-foreground` | `221 8% 49%` → `221 8% 43%` | `221 8% 66%`, sin cambio: ya pasa AA en todas las superficies oscuras |
+| D9 | `--ring` y `--sidebar-ring` | `86 54% 51%` → `86 62% 30%` (el `--marca-lima-oscuro` de claro) | `86 54% 51%`, sin cambio: el lima ya contrasta con el fondo oscuro |
 
-**Norma:** D7, D8 y D9 cambian tokens globales. Cada una se aplica a toda la app por igual o no se aplica. **Nunca solo en Limpieza.** Limpieza usa los tokens tal como estén en cada momento; si Alberto aprueba alguna, se arregla en una línea de `src/index.css` y todo el apartado la hereda sin tocar pantallas.
+**Contrastes finales** (fórmula de WCAG 2.1, calculados sobre los HSL y comprobados en el navegador con los colores calculados por la página; texto 4,5:1 como mínimo, anillo de foco 3:1):
 
-| # | Decisión (toda la app) | Propuesta | Alternativa |
+| Par | Claro: antes → ahora | Oscuro: antes → ahora | Dónde se nota |
 |---|---|---|---|
-| D7 | Texto de los botones y chips lima | `--primary-foreground: 0 0% 10%` en claro y oscuro (tinta sobre lima, 8,50:1). El lima no cambia | Dejarlo como está |
-| D8 | Gris del texto secundario | `--muted-foreground: 221 8% 43%` en claro (5,39:1 sobre blanco, 4,71:1 sobre `secondary`). El oscuro no cambia | Dejarlo como está |
-| D9 | Anillo de foco | `--ring: 86 62% 30%` en claro (4,93:1); en oscuro se queda el lima | Dejarlo como está |
+| Texto de los botones lima, chips activos y casillas marcadas (`primary-foreground` sobre `primary`) | 2,05 → **8,49** | 2,05 → **8,49** | Todos los botones principales («Entrar», «Exportar», «Marcar como limpio», «Aprobar») |
+| Lo mismo al pasar el ratón (`primary/90`) | 1,90 → **9,18** | 2,47 → **7,04** | Botones principales |
+| `muted-foreground` sobre `background` y `card` | 4,36 → **5,42** | 7,66 y 7,12 (sin cambio) | Subtítulos y líneas secundarias |
+| `muted-foreground` sobre `muted` | 4,07 → **5,06** | 6,59 (sin cambio) | Pastillas «Sin stock» de artículos y «Tú» de Usuarios |
+| `muted-foreground` sobre `secondary` y `accent` (fila al pasar el ratón) | 3,82 → **4,74** | 5,95 (sin cambio) | Texto secundario en filas resaltadas |
+| `muted-foreground` sobre `muted/40` y `muted/30` | → **5,28** y **5,33** | | Avisos neutros y caja de detalle de la zona |
+| Anillo de foco (`ring`) sobre `background` | 2,05 → **4,92** | 9,14 (sin cambio) | Foco con teclado en toda la app |
+| Anillo de foco sobre `muted` | → **4,59** | | Foco dentro de cajas grises |
+| Cifra de los chips de Artículos (`opacity-70` → `opacity-80`) sobre lima | 1,67 (blanco) → **5,70** | → **5,70** | Chip «Todos» activo |
+| La misma cifra sobre `peligro-suave` y `aviso-suave` | 4,09 y 4,12 → **5,13** y **5,28** | 5,60 y 7,04 → **6,91** y **8,74** | Chips «Bajo mínimo» y «Sin ubicar» |
+| `correcto-texto` sobre `correcto-suave` | 4,63 (sin cambio) | 9,96 (sin cambio) | Pasa, pero sin margen: no aclarar ninguno de los dos |
 
-El director las añade a la sección 10 si las acepta.
+Notas:
+- El anillo lima oscuro junto a un botón lima da 2,40:1 entre los dos colores, pero el anillo va separado del botón por `ring-offset-2` (2 px del color del fondo), así que lo que cuenta es el anillo contra el fondo: 4,92:1.
+- El bocadillo de lo que hay en cada zona (`src/nave/DibujoContenido.tsx`) no enseñaba ningún foco: el anillo estaba en un `span` con `focus-visible`, que nunca recibe el foco. Ahora el botón lleva `group` y el bocadillo `ring-ring group-focus-visible:ring-2`.
+- **Aplicado (2026-12-09):** la raya lima del apartado activo de la barra pasa a `bg-marca-lima-oscuro dark:bg-primary` (`BarraSuperior.tsx`), 4,92:1 en claro y 8,49:1 en oscuro (como objeto gráfico pide 3:1).
+- `--marca-azulado` (`221 8% 49%`) se queda como está: es el color de la web de la marca y solo lo usa `CodigosQR.tsx` (apagado), sobre blanco, con 4,36:1.
 
 ### 11.10 Qué se ha quitado o cambiado respecto a la versión del 2026-12-08
 
@@ -903,7 +919,7 @@ El director las añade a la sección 10 si las acepta.
 | Tarjetas sueltas (`grid gap-3`, `rounded-xl border bg-card p-4`) | Fila de lista de Usuarios (`ul.divide-y`, `px-4 py-3`, círculo `h-10`) | Patrón de lista existente |
 | Nombre del coche `text-base font-semibold` y distintivos a la derecha | `font-medium` con los distintivos en línea, como el nombre y «Tú» | Igual que Usuarios |
 | Contador lima con número en tinta, anillo y siempre superpuesto | Pastilla en tinta del rol de administrador; en línea en escritorio y la subnavegación; superpuesta solo en la pestaña móvil | Reutiliza un estilo existente; superponer solo donde no cabe |
-| Raya de la subnavegación en `marca-lima-oscuro` | La misma raya `bg-primary` y las mismas clases que el `Enlace` de la barra | No crear una segunda raya; el contraste de la raya va a D9, para toda la app |
+| Raya de la subnavegación en `marca-lima-oscuro` | La misma raya y las mismas clases que el `Enlace` de la barra (`bg-marca-lima-oscuro dark:bg-primary`) | No crear una segunda raya; el contraste de la raya ya está resuelto para toda la app |
 | Bandas `rounded-xl p-4` con icono de 20 px; enviada en azul | `rounded-xl p-3` con icono `h-4 w-4`, como el aviso de Artículos; enviada neutra | Mismo aviso que Artículos |
 | Pie fijo `bg-card/95 backdrop-blur pt-3` | Pie de FichaArticulo (`border-t px-5 py-3`) con `bg-card` | Pie existente |
 | Rechazar en `outline` con borde y texto rojos | `outline` normal; el rojo, en el botón final del diálogo | Igual que las confirmaciones de Usuarios |

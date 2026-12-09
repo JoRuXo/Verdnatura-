@@ -320,7 +320,12 @@ Estos son los mensajes que la app muestra cuando algo falla al guardar. **La app
 | `sin_permiso` | hint | Una negativa de permisos que la base de datos señala con código (también los 42501 de RLS, nota 3) | No tienes permiso para hacer esto. Si crees que es un error, habla con el jefe. |
 | `ya_revisada` | hint | Otro administrador ya ha aprobado o rechazado la limpieza | Otro administrador ya la ha revisado. La lista se ha actualizado. |
 | `no_pendiente` | hint | Enviar o corregir una limpieza que ya no está pendiente ni rechazada | Esta limpieza ya no se puede enviar. La lista se ha actualizado. |
-| `no_suya` | hint | Tocar una limpieza que hizo otra persona | Esta limpieza la ha hecho otra persona. No puedes cambiarla. |
+| `no_suya` | hint | Tocar una limpieza que hizo otra persona | Esta limpieza la ha hecho otra persona. Si esa persona ya no está, pide al jefe que te la reasigne. |
+| `no_existe` | hint | Reasignar una limpieza que ya no existe (solo `reasignar_limpieza`) | Esta limpieza ya no existe. La lista se ha actualizado. |
+| `no_rechazada` | hint | Reasignar una limpieza que no está rechazada | Solo se puede reasignar una limpieza rechazada. La lista se ha actualizado. |
+| `autor_activo` | hint | Reasignar una limpieza cuyo autor sigue con acceso a Limpieza | Quien hizo esta limpieza sigue teniendo acceso. Tiene que corregirla esa persona. |
+| `persona_invalida` | hint | Reasignarla a alguien sin la cuenta activa o sin rol de Limpieza ni de administrador | Elige a alguien con acceso a Limpieza y con la cuenta activa. |
+| `es_revisor` | hint | Reasignarla a quien la rechazó | Quien rechazó esta limpieza no puede quedársela. Elige a otra persona. |
 | `sin_puntos` | hint | Enviar un coche que no tiene puntos de limpieza activos | Este coche no tiene puntos de limpieza activos y no se puede enviar. Avisa al jefe. |
 | `incompleta` | hint | Enviar con algún punto sin marcar, o con una foto que pide el punto y falta en el almacenamiento | Faltan puntos o fotos por completar. Revísalos y vuelve a intentarlo. |
 | `propia` | hint | El jefe intenta aprobar o rechazar una limpieza que él mismo hizo | No puedes aprobar ni rechazar una limpieza que hiciste tú. La tiene que revisar otro administrador. |
@@ -459,7 +464,7 @@ Diferencias entre `DISENO.md` y `FICHA.md` que se han resuelto aquí, y que conv
 4. **Título de Gestión.** `DISENO.md` usa «Gestión». Se propone «Gestión de Limpieza», igual que «Historial de Limpieza», para que el h1 diga de qué apartado es.
 5. **Reintentar y volver a probar.** Se usan dos verbos distintos (sección 0). `DISENO.md` mezclaba «Reintentar» y «Volver a probar» en la misma pantalla.
 6. **«Jefe» y «Administrador».** Limpieza habla del «jefe». La app de almacén llama «Administrador» al rol en Usuarios y en el menú. Se mantiene el nombre del rol. Si Alberto prefiere «Jefe» también en el menú, es un cambio de `ROLES`, no de Limpieza.
-7. **Códigos de error.** Fijados por la auditoría de seguridad y aplicados en la sección 8. Cada `RAISE EXCEPTION` lleva un mensaje en español y un código estable en `HINT` (llega como `error.hint` en supabase-js). La app traduce el código y no muestra el mensaje de la base de datos. Los nuevos son `sin_puntos` y `foto_invalida`.
+7. **Códigos de error.** Fijados por la auditoría de seguridad y aplicados en la sección 8. Cada `RAISE EXCEPTION` lleva un mensaje en español y un código estable en `HINT` (llega como `error.hint` en supabase-js). La app traduce el código y no muestra el mensaje de la base de datos. Los nuevos son `sin_puntos` y `foto_invalida`. Con M5 (reasignar una rechazada, 2026-12-09) se añaden `no_existe`, `no_rechazada`, `autor_activo`, `persona_invalida` y `es_revisor`. Pendiente para la fase 5: el botón «Reasignar», el selector de persona y la etiqueta «Reasignada» del historial.
 8. **Aprobar y la FICHA.** La FICHA dice que «aprobada» es definitiva (propuesta). Con D3 recomendada (deshacer de 5 segundos), eso se cumple solo si la escritura se hace al acabar ese tiempo. Confirmar en D3.
 9. **Color de «Enviada».** Sin token nuevo. El distintivo «Enviada» va en la pastilla en tinta del rol administrador (DISENO §11.2) y la banda de la ficha es neutra, `bg-muted/40` (DISENO §11.5). El texto no cambia en ningún sitio.
 

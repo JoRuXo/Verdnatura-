@@ -216,7 +216,7 @@ export function PanelZona({
         <DialogDescription className="sr-only">Lo que hay en {zona.nombre} y sus datos</DialogDescription>
 
         <header className="border-b px-5 pb-3 pt-4">
-          <div className="flex items-center gap-2 pr-8">
+          <div className="flex items-center gap-2 pr-14">
             <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: zona.color }} />
             {esAdmin ? (
               <TextoEditable

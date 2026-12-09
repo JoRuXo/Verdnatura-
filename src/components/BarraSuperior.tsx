@@ -1,52 +1,54 @@
 import { useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { FileDown, History, Map as IconoMapa, Package, Plus, type LucideIcon } from "lucide-react";
+import { Car, FileDown, History, Map as IconoMapa, Package, Plus, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/Logo";
 import { MenuGeneral } from "@/components/MenuGeneral";
 import { DialogoExportar } from "@/exportar/DialogoExportar";
+import { usePerfil } from "@/auth/sesion";
+import { apartadoDe, apartadosDe, exportarEnMenuMovil, inicioDe, pestanasDe, veAlmacen, type IdApartado } from "@/auth/acceso";
+import { FUNCIONES } from "@/funciones";
 
-type Apartado = { id: "mapa" | "articulos" | "historial"; nombre: string; icono: LucideIcon; a: string };
+type Apartado = { id: IdApartado; nombre: string; icono: LucideIcon; a: string };
 
-const APARTADOS: Apartado[] = [
-  { id: "mapa", nombre: "Mapa", icono: IconoMapa, a: "/" },
-  { id: "articulos", nombre: "Artículos", icono: Package, a: "/articulos" },
-  { id: "historial", nombre: "Historial", icono: History, a: "/historial" },
-];
+const APARTADOS: Record<IdApartado, Apartado> = {
+  mapa: { id: "mapa", nombre: "Mapa", icono: IconoMapa, a: "/" },
+  articulos: { id: "articulos", nombre: "Artículos", icono: Package, a: "/articulos" },
+  historial: { id: "historial", nombre: "Historial", icono: History, a: "/historial" },
+  limpieza: { id: "limpieza", nombre: "Limpieza", icono: Car, a: "/limpieza" },
+};
 
-// Páginas que no son un apartado de la barra (Usuarios, QR): ninguno marcado
-const apartadoDe = (ruta: string): Apartado["id"] | null =>
-  ruta.startsWith("/articulos")
-    ? "articulos"
-    : ruta.startsWith("/historial")
-      ? "historial"
-      : ruta === "/" || ruta.startsWith("/zona")
-        ? "mapa"
-        : null;
-
-/** Enlace de la barra en ordenador: como el menú de verdnatura.es, con raya lima debajo del apartado abierto. */
-function Enlace({ activo, icono: Icono, children, ...props }: { activo?: boolean; icono: LucideIcon; children: ReactNode } & (
+/**
+ * Enlace de la barra en ordenador: como el menú de verdnatura.es, con raya lima debajo del apartado abierto.
+ * `apretado`: con cinco enlaces (administrador con Limpieza) no caben las etiquetas entre 768 y 1023 px,
+ * así que salen desde `lg` y el relleno ancho espera a `xl`.
+ */
+function Enlace({ activo, apretado, icono: Icono, children, ...props }: { activo?: boolean; apretado?: boolean; icono: LucideIcon; children: ReactNode } & (
   | { a: string; onClick?: never }
   | { a?: never; onClick: () => void }
 )) {
   const clase = cn(
-    "relative flex h-full items-center gap-2 px-2.5 text-[13px] font-semibold tracking-[0.06em] transition-colors lg:px-3.5",
+    "relative flex h-full items-center gap-2 px-2.5 text-[13px] font-semibold tracking-[0.06em] transition-colors",
+    apretado ? "xl:px-3.5" : "lg:px-3.5",
     activo ? "text-foreground" : "text-marca-gris hover:text-foreground dark:text-muted-foreground dark:hover:text-foreground",
   );
   const contenido = (
     <>
-      <Icono className="h-4 w-4 shrink-0" />
-      <span className="hidden md:inline">{children}</span>
-      {activo && <span className="absolute inset-x-2.5 bottom-0 h-[3px] rounded-t-full bg-primary lg:inset-x-3.5" />}
+      <Icono className="h-4 w-4 shrink-0" aria-hidden="true" />
+      <span className={cn("hidden", apretado ? "lg:inline" : "md:inline")}>{children}</span>
+      {activo && (
+        <span className={cn("absolute inset-x-2.5 bottom-0 h-[3px] rounded-t-full bg-marca-lima-oscuro dark:bg-primary", apretado ? "xl:inset-x-3.5" : "lg:inset-x-3.5")} />
+      )}
     </>
   );
   return props.a ? (
-    <Link to={props.a} aria-current={activo ? "page" : undefined} title={String(children)} className={clase}>
+    <Link to={props.a} aria-current={activo ? "page" : undefined} aria-label={String(children)} title={String(children)} className={clase}>
       {contenido}
     </Link>
   ) : (
-    <button type="button" onClick={props.onClick} title={String(children)} className={clase}>
+    <button type="button" onClick={props.onClick} aria-label={String(children)} title={String(children)} className={clase}>
       {contenido}
     </button>
   );
@@ -88,53 +90,87 @@ function Pestana({ activo, icono: Icono, nombre, destacada, a, onClick }: {
 
 /**
  * Barra de arriba, igual en todas las páginas: logo, los apartados de la app
- * (Mapa, Artículos, Historial, Exportar) y el botón de «Nuevo artículo».
- * En el móvil, los apartados van en una fila de pestañas debajo del logo.
+ * (Mapa, Artículos, Historial, Limpieza para el administrador, Exportar) y el
+ * botón de «Nuevo artículo». En el móvil, los apartados van en una fila de
+ * pestañas debajo del logo. El empleado de limpieza solo ve el logo y el menú.
  * `menu`: opciones propias de la página para el menú ☰.
  */
 export function BarraSuperior({ menu, className }: { menu?: ReactNode; className?: string }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const { rol } = usePerfil();
   const [exportando, setExportando] = useState(false);
   const actual = apartadoDe(pathname);
   const nuevo = () => navigate("/articulos/nuevo");
+  const almacen = veAlmacen(rol);
+  const apartados = apartadosDe(rol, FUNCIONES.limpieza).map((id) => APARTADOS[id]);
+  const apretado = apartados.length > 3;
+  const exportarEnMenu = exportarEnMenuMovil(rol, FUNCIONES.limpieza);
 
   return (
     <>
       <header className={cn("z-30 border-b bg-card/95 shadow-sm backdrop-blur", className)}>
         <div className="flex h-14 items-center gap-3 px-3 sm:h-16 sm:gap-2 sm:px-5 lg:gap-4">
-          <Link to="/" aria-label="Verdnatura, mapa de la nave" className="mr-1 shrink-0 sm:mr-3">
+          <Link
+            to={inicioDe(rol)}
+            aria-label={almacen ? "Verdnatura, mapa de la nave" : "Verdnatura, Limpieza"}
+            className="mr-1 shrink-0 sm:mr-3"
+          >
             <Logo className="h-5 sm:h-6" />
           </Link>
 
-          <nav className="hidden h-full items-stretch sm:flex" aria-label="Apartados">
-            {APARTADOS.map((a) => (
-              <Enlace key={a.id} a={a.a} icono={a.icono} activo={actual === a.id}>
-                {a.nombre}
+          {almacen && (
+            <nav className="hidden h-full items-stretch sm:flex" aria-label="Apartados">
+              {apartados.map((a) => (
+                <Enlace key={a.id} a={a.a} icono={a.icono} activo={actual === a.id} apretado={apretado}>
+                  {a.nombre}
+                </Enlace>
+              ))}
+              <Enlace icono={FileDown} onClick={() => setExportando(true)} apretado={apretado}>
+                Exportar
               </Enlace>
-            ))}
-            <Enlace icono={FileDown} onClick={() => setExportando(true)}>
-              Exportar
-            </Enlace>
-          </nav>
+            </nav>
+          )}
 
           <span className="flex-1" />
-          <Button onClick={nuevo} className="hidden h-10 gap-1.5 px-3 sm:inline-flex lg:px-5" title="Nuevo artículo">
-            <Plus className="h-4 w-4" />
-            <span className="hidden lg:inline">Nuevo artículo</span>
-          </Button>
-          <MenuGeneral className="h-9 w-9 shrink-0 sm:h-10 sm:w-10">{menu}</MenuGeneral>
+          {almacen && (
+            <Button onClick={nuevo} className="hidden h-10 gap-1.5 px-3 sm:inline-flex lg:px-5" title="Nuevo artículo">
+              <Plus className="h-4 w-4" />
+              <span className="hidden lg:inline">Nuevo artículo</span>
+            </Button>
+          )}
+          <MenuGeneral className="h-11 w-11 shrink-0">
+            {menu}
+            {exportarEnMenu && (
+              <DropdownMenuItem onSelect={() => setExportando(true)} className="gap-2 sm:hidden">
+                <FileDown className="h-4 w-4" /> Exportar
+              </DropdownMenuItem>
+            )}
+          </MenuGeneral>
         </div>
 
-        <nav className="grid grid-cols-5 border-t sm:hidden" aria-label="Apartados">
-          <Pestana a="/" icono={IconoMapa} nombre="Mapa" activo={actual === "mapa"} />
-          <Pestana a="/articulos" icono={Package} nombre="Artículos" activo={actual === "articulos" && pathname !== "/articulos/nuevo"} />
-          <Pestana onClick={nuevo} icono={Plus} nombre="Nuevo" destacada />
-          <Pestana a="/historial" icono={History} nombre="Historial" activo={actual === "historial"} />
-          <Pestana onClick={() => setExportando(true)} icono={FileDown} nombre="Exportar" />
-        </nav>
+        {almacen && (
+          <nav className="grid grid-cols-5 border-t sm:hidden" aria-label="Apartados">
+            {pestanasDe(rol, FUNCIONES.limpieza).map((p) =>
+              p === "nuevo" ? (
+                <Pestana key={p} onClick={nuevo} icono={Plus} nombre="Nuevo" destacada />
+              ) : p === "exportar" ? (
+                <Pestana key={p} onClick={() => setExportando(true)} icono={FileDown} nombre="Exportar" />
+              ) : (
+                <Pestana
+                  key={p}
+                  a={APARTADOS[p].a}
+                  icono={APARTADOS[p].icono}
+                  nombre={APARTADOS[p].nombre}
+                  activo={actual === p && !(p === "articulos" && pathname === "/articulos/nuevo")}
+                />
+              ),
+            )}
+          </nav>
+        )}
       </header>
-      <DialogoExportar abierto={exportando} onCerrar={() => setExportando(false)} />
+      {/* Exportar lee artículos y mapa: el empleado de limpieza no lo monta */}
+      {almacen && <DialogoExportar abierto={exportando} onCerrar={() => setExportando(false)} />}
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Eye, EyeOff, Loader2, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -157,6 +157,31 @@ function SinAcceso({ email }: { email: string }) {
         <LogOut className="h-4 w-4" /> Salir
       </Button>
     </div>
+  );
+}
+
+/**
+ * Empleado de limpieza con el apartado apagado (FUNCIONES.limpieza). Se pinta en
+ * lugar de las rutas, sin redirigir, así que no puede haber bucle. Salir es el único control.
+ */
+export function LimpiezaNoDisponible() {
+  const { salir } = useSesion();
+  const titulo = useRef<HTMLHeadingElement>(null);
+  useEffect(() => titulo.current?.focus(), []);
+  return (
+    <Marco>
+      <div className="space-y-5">
+        <div className="space-y-1.5">
+          <h1 ref={titulo} tabIndex={-1} className="text-2xl font-semibold focus:outline-none">
+            Limpieza no está disponible
+          </h1>
+          <p className="text-sm text-muted-foreground">Este apartado está apagado ahora mismo. Si crees que es un error, habla con el jefe.</p>
+        </div>
+        <Button variant="outline" className="h-11 w-full gap-2" onClick={() => void salir()}>
+          <LogOut className="h-4 w-4" /> Salir
+        </Button>
+      </div>
+    </Marco>
   );
 }
 

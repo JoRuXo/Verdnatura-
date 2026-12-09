@@ -116,16 +116,16 @@ const Articulos = () => {
         {articulos.length > 0 && (
           <div className="flex flex-wrap gap-2">
             <Chip activo={!filtro} onClick={() => setFiltro(null)}>
-              Todos <span className="opacity-70">{articulos.length}</span>
+              Todos <span className="opacity-80">{articulos.length}</span>
             </Chip>
             {bajoMinimo.length > 0 && (
               <Chip activo={filtro?.tipo === "bajo-minimo"} aviso="rojo" onClick={() => alternar({ tipo: "bajo-minimo" })}>
-                Bajo mínimo <span className="opacity-70">{bajoMinimo.length}</span>
+                Bajo mínimo <span className="opacity-80">{bajoMinimo.length}</span>
               </Chip>
             )}
             {conSinUbicar.length > 0 && (
               <Chip activo={filtro?.tipo === "sin-ubicar"} aviso="ambar" onClick={() => alternar({ tipo: "sin-ubicar" })}>
-                Sin ubicar <span className="opacity-70">{conSinUbicar.length}</span>
+                Sin ubicar <span className="opacity-80">{conSinUbicar.length}</span>
               </Chip>
             )}
             {categorias.map((c) => (

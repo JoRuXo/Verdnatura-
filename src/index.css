@@ -9,6 +9,12 @@ Todos los colores en HSL. Los de la marca, tal cual los usa la web:
   gris #3D3D3D · gris azulado #747A87 · bordes #E0DEDE · fondos #EEF0F2 / #F8F8F8
   logo: verde #93D50A y negro #131313
 Tipografía: Poppins (400, 500, 600 y 700), con el espaciado de letra de la web.
+
+Contraste (WCAG 2.1 AA, decisiones D7 a D9 de Alberto, 2026-12-09; detalle en
+docs/limpieza/DISENO.md §11.9):
+  D7 texto en tinta sobre lima (el blanco daba 2,05:1; la tinta da 8,49:1).
+  D8 gris secundario a 43 % de luz en claro (5,42:1 sobre blanco, 4,74:1 sobre secondary).
+  D9 anillo de foco en lima oscuro en claro (4,92:1); en oscuro, el lima (9,14:1).
 */
 
 @layer base {
@@ -23,13 +29,13 @@ Tipografía: Poppins (400, 500, 600 y 700), con el espaciado de letra de la web.
     --popover-foreground: 0 0% 10%;
 
     --primary: 86 54% 51%;
-    --primary-foreground: 0 0% 100%;
+    --primary-foreground: 0 0% 10%;
 
     --secondary: 210 13% 94%;
     --secondary-foreground: 0 0% 10%;
 
     --muted: 0 0% 97%;
-    --muted-foreground: 221 8% 49%;
+    --muted-foreground: 221 8% 43%;
 
     --accent: 210 13% 94%;
     --accent-foreground: 0 0% 10%;
@@ -38,14 +44,14 @@ Tipografía: Poppins (400, 500, 600 y 700), con el espaciado de letra de la web.
     --destructive-foreground: 0 0% 100%;
 
     --success: 86 54% 51%;
-    --success-foreground: 0 0% 100%;
+    --success-foreground: 0 0% 10%;
 
     --warning: 38 92% 50%;
     --warning-foreground: 0 0% 100%;
 
     --border: 0 3% 87%;
     --input: 0 3% 87%;
-    --ring: 86 54% 51%;
+    --ring: 86 62% 30%;
 
     --radius: 0.625rem;
 
@@ -75,11 +81,11 @@ Tipografía: Poppins (400, 500, 600 y 700), con el espaciado de letra de la web.
     --sidebar-background: 0 0% 98%;
     --sidebar-foreground: 0 0% 24%;
     --sidebar-primary: 86 54% 51%;
-    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-primary-foreground: 0 0% 10%;
     --sidebar-accent: 210 13% 94%;
     --sidebar-accent-foreground: 0 0% 10%;
     --sidebar-border: 0 3% 87%;
-    --sidebar-ring: 86 54% 51%;
+    --sidebar-ring: 86 62% 30%;
   }
 
   .dark {
@@ -93,12 +99,13 @@ Tipografía: Poppins (400, 500, 600 y 700), con el espaciado de letra de la web.
     --popover-foreground: 0 0% 97%;
 
     --primary: 86 54% 51%;
-    --primary-foreground: 0 0% 100%;
+    --primary-foreground: 0 0% 10%;
 
     --secondary: 0 0% 16%;
     --secondary-foreground: 0 0% 97%;
 
     --muted: 0 0% 13%;
+    /* D8: ya pasa AA en oscuro (5,95:1 sobre secondary, la superficie más clara); no cambia */
     --muted-foreground: 221 8% 66%;
 
     --accent: 0 0% 16%;
@@ -108,13 +115,14 @@ Tipografía: Poppins (400, 500, 600 y 700), con el espaciado de letra de la web.
     --destructive-foreground: 0 0% 100%;
 
     --success: 86 54% 51%;
-    --success-foreground: 0 0% 100%;
+    --success-foreground: 0 0% 10%;
 
     --warning: 38 92% 50%;
     --warning-foreground: 0 0% 10%;
 
     --border: 0 0% 22%;
     --input: 0 0% 22%;
+    /* D9: en oscuro el anillo se queda en lima, que ya contrasta (9,14:1 sobre el fondo) */
     --ring: 86 54% 51%;
 
     --marca-lima-oscuro: 86 54% 62%;
@@ -132,7 +140,7 @@ Tipografía: Poppins (400, 500, 600 y 700), con el espaciado de letra de la web.
     --sidebar-background: 0 0% 10%;
     --sidebar-foreground: 0 0% 97%;
     --sidebar-primary: 86 54% 51%;
-    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-primary-foreground: 0 0% 10%;
     --sidebar-accent: 0 0% 16%;
     --sidebar-accent-foreground: 0 0% 97%;
     --sidebar-border: 0 0% 22%;

@@ -62,9 +62,10 @@ export function Bocadillo({
         type="button"
         onClick={onAbrir}
         title={`${nombre ?? "Zona"}: ${articulos.map((a) => `${a.cantidad} ${a.unidad} de ${a.nombre}`).join(", ")}`}
-        className="pointer-events-auto -translate-x-1/2 -translate-y-full pb-2 text-left animate-in fade-in zoom-in-90 duration-300 focus-visible:outline-none"
+        className="group pointer-events-auto -translate-x-1/2 -translate-y-full pb-2 text-left animate-in fade-in zoom-in-90 duration-300 focus-visible:outline-none"
       >
-        <span className="relative block rounded-2xl border border-black/5 bg-card px-1.5 pb-1.5 pt-1 shadow-[0_8px_20px_-8px_rgba(26,26,26,0.45)] ring-primary transition-transform hover:-translate-y-0.5 focus-visible:ring-2 dark:border-white/10">
+        {/* El foco lo recibe el botón; el anillo (lima oscuro, D9) se pinta en el bocadillo */}
+        <span className="relative block rounded-2xl border border-black/5 bg-card px-1.5 pb-1.5 pt-1 shadow-[0_8px_20px_-8px_rgba(26,26,26,0.45)] ring-ring transition-transform hover:-translate-y-0.5 group-focus-visible:ring-2 dark:border-white/10">
           {nombre && (
             <span className="block max-w-[11rem] truncate px-1 pb-0.5 text-[10px] font-semibold text-muted-foreground">{nombre}</span>
           )}

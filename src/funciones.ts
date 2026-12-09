@@ -1,5 +1,12 @@
-// Funciones ya hechas pero apagadas hasta que se decida usarlas.
-export const FUNCIONES: Record<"codigosQR", boolean> = {
+// Interruptores de funciones: se encienden o se apagan sin tocar el resto del código.
+export const FUNCIONES: Record<"codigosQR" | "limpieza", boolean> = {
   /** Etiquetas con código QR para pegar en cada zona de la nave: al escanearlas se abre esa zona. En pausa. */
   codigosQR: false,
+  /**
+   * Apartado Limpieza de coches eléctricos (docs/limpieza/FICHA.md).
+   * true: lo ven los administradores y el rol limpieza. false: no sale en ningún menú, /limpieza
+   * lleva al inicio y el empleado de limpieza ve «Limpieza no está disponible».
+   * Apagado hasta la fase 4: la página de la fase 3 todavía no tiene pantallas de verdad.
+   */
+  limpieza: false,
 };

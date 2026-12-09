@@ -483,6 +483,10 @@ export type Database = {
       fotos_caducadas: { Args: never; Returns: string[] }
       latido: { Args: never; Returns: string }
       preparar_semana: { Args: never; Returns: number }
+      reasignar_limpieza: {
+        Args: { p_limpieza: string; p_persona: string }
+        Returns: undefined
+      }
       semana_de: { Args: { p_dia: string }; Returns: string }
       vaciar_fotos: { Args: { rutas: string[] }; Returns: number }
     }

@@ -1,11 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, Suspense } from "react";
+import { Loader2 } from "lucide-react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { ProveedorSesion, useSesion } from "@/auth/sesion";
-import { PantallaEntrada } from "@/auth/PantallaEntrada";
+import { ProveedorSesion, useSesion, type Rol } from "@/auth/sesion";
+import { LimpiezaNoDisponible, PantallaEntrada } from "@/auth/PantallaEntrada";
+import { veAlmacen, veLimpieza } from "@/auth/acceso";
 import { useTiempoReal } from "@/lib/tiempoReal";
 import { FUNCIONES } from "@/funciones";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -16,6 +18,8 @@ import Usuarios from "./pages/Usuarios.tsx";
 
 // Las etiquetas QR están en pausa: su página solo se carga si se activan
 const CodigosQR = lazy(() => import("./qr/CodigosQR.tsx"));
+// Limpieza va en su propio trozo: el almacén no carga su código
+const Limpieza = lazy(() => import("./limpieza/PaginaLimpieza.tsx"));
 
 const queryClient = new QueryClient();
 
@@ -25,14 +29,74 @@ function TiempoReal() {
   return null;
 }
 
+const Cargando = () => (
+  <div className="flex min-h-dvh items-center justify-center bg-background" role="status">
+    <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" aria-hidden="true" />
+    <span className="sr-only">Cargando…</span>
+  </div>
+);
+
+const rutaLimpieza = (
+  <Route
+    path="/limpieza/*"
+    element={
+      <Suspense fallback={<Cargando />}>
+        <Limpieza />
+      </Suspense>
+    }
+  />
+);
+
+/**
+ * Rutas según el rol (la interfaz solo oculta; los permisos están en la base de datos).
+ * - limpieza: solo Limpieza; cualquier otra ruta lleva a /limpieza. Con el apartado
+ *   apagado, un aviso con Salir en lugar de las rutas (sin redirecciones, sin bucle).
+ * - admin: el almacén y Limpieza (si está encendida).
+ * - equipo: el almacén; /limpieza lleva al inicio.
+ */
+export function Rutas({ rol }: { rol: Rol }) {
+  if (rol === "limpieza") {
+    if (!FUNCIONES.limpieza) return <LimpiezaNoDisponible />;
+    return (
+      <Routes>
+        {rutaLimpieza}
+        <Route path="*" element={<Navigate to="/limpieza" replace />} />
+      </Routes>
+    );
+  }
+  return (
+    <Routes>
+      <Route path="/" element={<Nave />} />
+      <Route path="/zona/:zonaId" element={<Nave />} />
+      <Route path="/articulos" element={<Articulos />} />
+      <Route path="/articulos/:articuloId" element={<Articulos />} />
+      <Route path="/historial" element={<Historial />} />
+      <Route path="/usuarios" element={<Usuarios />} />
+      {FUNCIONES.codigosQR && (
+        <Route
+          path="/qr"
+          element={
+            <Suspense fallback={null}>
+              <CodigosQR />
+            </Suspense>
+          }
+        />
+      )}
+      {veLimpieza(rol, FUNCIONES.limpieza) && rutaLimpieza}
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
 /** Sin haber entrado (con un usuario con acceso) solo se ve la pantalla de entrada. */
-function Puerta({ children }: { children: ReactNode }) {
+function Puerta() {
   const sesion = useSesion();
   if (sesion.estado !== "dentro") return <PantallaEntrada />;
   return (
     <>
-      <TiempoReal />
-      {children}
+      {/* El rol limpieza no lee tablas del almacén: no se suscribe a ellas */}
+      {veAlmacen(sesion.perfil.rol) && <TiempoReal />}
+      <Rutas rol={sesion.perfil.rol} />
     </>
   );
 }
@@ -45,27 +109,7 @@ const App = () => (
       <ProveedorSesion>
       <BrowserRouter>
         <ErrorBoundary>
-          <Puerta>
-          <Routes>
-            <Route path="/" element={<Nave />} />
-            <Route path="/zona/:zonaId" element={<Nave />} />
-            <Route path="/articulos" element={<Articulos />} />
-            <Route path="/articulos/:articuloId" element={<Articulos />} />
-            <Route path="/historial" element={<Historial />} />
-            <Route path="/usuarios" element={<Usuarios />} />
-            {FUNCIONES.codigosQR && (
-              <Route
-                path="/qr"
-                element={
-                  <Suspense fallback={null}>
-                    <CodigosQR />
-                  </Suspense>
-                }
-              />
-            )}
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-          </Puerta>
+          <Puerta />
         </ErrorBoundary>
       </BrowserRouter>
       </ProveedorSesion>

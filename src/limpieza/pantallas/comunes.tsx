@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Car, Loader2, WifiOff } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Car, ChevronLeft, ImageOff, Loader2, WifiOff, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { DISTINTIVOS, type Distintivo } from "../modelo";
@@ -62,14 +63,61 @@ export function AvisoAtencion({ children, accion, onAccion }: { children: string
   );
 }
 
-/** Estado vacío, como Artículos e Historial: recuadro discontinuo con el coche. */
-export function Vacio({ titulo, children }: { titulo: string; children?: ReactNode }) {
+/** Estado vacío, como Artículos e Historial: recuadro discontinuo con el coche (o el icono de esa pantalla, DISENO §11.1). */
+export function Vacio({ titulo, icono: Icono = Car, children }: { titulo: string; icono?: LucideIcon; children?: ReactNode }) {
   return (
     <div className="rounded-xl border border-dashed p-8 text-center text-muted-foreground">
-      <Car aria-hidden="true" className="mx-auto mb-2 h-8 w-8" />
+      <Icono aria-hidden="true" className="mx-auto mb-2 h-8 w-8" />
       <p className="font-medium">{titulo}</p>
       {children}
     </div>
+  );
+}
+
+/** Hueco de una foto grande que no carga (DISENO §11.6): el de las fichas de artículo, con «Reintentar». */
+export function FotoQueNoCarga({ onReintentar, pidiendo, punto, className }: { onReintentar: () => void; pidiendo: boolean; punto: string; className?: string }) {
+  return (
+    <div className={cn("flex flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed p-4 text-center text-muted-foreground", className)}>
+      {pidiendo ? (
+        <>
+          <Loader2 className="h-8 w-8 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+          <p className="text-sm">Cargando…</p>
+        </>
+      ) : (
+        <>
+          <ImageOff className="h-8 w-8" aria-hidden="true" />
+          <p role="alert" className="text-sm">
+            No se ha podido cargar la foto.
+          </p>
+        </>
+      )}
+      {/* Mientras pide el enlace sigue aquí (`aria-disabled`): no pierde el foco */}
+      <Button
+        variant="outline"
+        size="lg"
+        onClick={onReintentar}
+        aria-disabled={pidiendo || undefined}
+        aria-label={`Reintentar la foto de ${punto}`}
+        className="aria-disabled:pointer-events-none aria-disabled:opacity-50"
+      >
+        Reintentar
+      </Button>
+    </div>
+  );
+}
+
+/** «‹ {destino}» de las pantallas de detalle (TEXTOS §10: nombre accesible «Volver a {destino}»). */
+export function EnlaceVolver({ a, destino, state }: { a: string; destino: string; state?: unknown }) {
+  return (
+    <Link
+      to={a}
+      state={state}
+      aria-label={`Volver a ${destino}`}
+      className="-ml-2 inline-flex h-11 items-center gap-1 rounded-full px-2 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+      {destino}
+    </Link>
   );
 }
 

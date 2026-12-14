@@ -394,7 +394,7 @@ Como todo se guarda al momento, «sin guardar» significa: un guardado o una fot
   - Si hace falta ver un detalle, el zoom con dos dedos del propio móvil sigue funcionando: el `viewport` de `index.html` no lo bloquea.
   - Cargando: `ui/skeleton` con la forma del hueco. Error: el hueco de foto que no carga, con «Reintentar» (4.3).
   - `alt` de cada foto: «Cristales, Coche 2, martes 1 de diciembre».
-- **Aprobar:** acción principal. Tras aprobar, toast «Coche 2 aprobado» y paso automático a la siguiente («2 de 3»); si era la última, vuelta a la lista con el estado vacío. Sobre la confirmación, ver decisión **[Alberto]** D3.
+- **Aprobar:** acción principal. Tras aprobar, toast «Coche 2 aprobado» y paso automático a la siguiente («1 de 2»: cuenta las que quedan); si era la última, vuelta a la lista con el estado vacío. Sobre la confirmación, ver decisión **[Alberto]** D3.
 - **Rechazar:** abre un `Dialog`:
 
 ```
@@ -422,10 +422,16 @@ Como todo se guarda al momento, «sin guardar» significa: un guardado o una fot
 |---|---|
 | Cargando | Lista: `Loader2` centrado, como en Usuarios. Detalle: cada hueco de foto con `ui/skeleton` en `aspect-[4/3]` para que no salte la página (11.6). |
 | Vacío | «No hay nada por revisar» con «Ver Esta semana» (enlace secundario). Si solo quedan las suyas: «Solo quedan limpiezas tuyas. Las revisa otro administrador.» |
-| Error al cargar | Aviso `peligro` con «Volver a probar». |
-| Foto que no carga | Hueco con «No se ha podido cargar la foto» y «Reintentar» (el enlace firmado puede caducar: se vuelve a firmar). Igual dentro del diálogo de la foto grande. |
-| Otro admin la revisó antes | La base de datos lo rechaza: «Otro administrador ya la ha revisado.», se refresca la cola y se pasa a la siguiente. |
-| Error al aprobar o rechazar | Aviso `role="alert"` sobre la barra con el motivo; el comentario no se pierde. |
+| Error al cargar | Aviso `peligro` con «Volver a probar», solo si no hay datos. Si falla una relectura, se sigue viendo lo que había. |
+| Foto que no carga | Hueco con «No se ha podido cargar la foto.» y «Reintentar» (el enlace firmado puede caducar: se vuelve a firmar). Mientras llega el enlace nuevo, «Cargando…», sin montar la imagen. Igual dentro del diálogo de la foto grande y, en la ficha, en la miniatura (sin quitar «Repetir foto»). |
+| Recién abierta | Durante 600 ms, «Aprobar» y «Rechazar» no hacen caso (un doble clic no aprueba el coche siguiente). No se desactivan: ni parpadean ni pierden el foco. |
+| Aprobada, en espera | Aviso «Coche 2 aprobado» con «Deshacer» (5 segundos, 44 px). Se escribe al acabar, al ocultarse la página o al cerrar sesión; desde ahí ya no se puede deshacer. |
+| Otro admin la revisó antes | Aviso «Otro administrador ya la ha revisado. La lista se ha actualizado.», se refresca la cola y se pasa a la siguiente. |
+| Se ha vuelto a enviar mientras se miraba | No se guarda nada. Aviso «No se ha aprobado Coche 2. La limpieza se ha vuelto a enviar. Revísala otra vez.» (o «No se ha rechazado…»), y se relee. Al rechazar se queda en ese coche y el comentario se conserva. |
+| Error al aprobar | Ya se está en la siguiente: aviso «No se ha aprobado Coche 2. {motivo}» durante 10 segundos, y el coche vuelve a la cola. |
+| Guardando un rechazo | El diálogo no se cierra (ni con Escape ni con Cancelar) hasta que termina. |
+| Error al rechazar | `role="alert"` dentro del diálogo; el comentario no se pierde. Si ya se ha salido de la revisión, aviso «No se ha rechazado Coche 2. {motivo}» durante 10 segundos. |
+| Dónde salen los avisos | Arriba, bajo la cabecera, para no tapar la barra fija. También en la ficha del coche. Los del resto de la app no cambian. |
 | Sin conexión | Banda `aviso`; Aprobar y Rechazar desactivados con «Sin conexión». |
 | Tiempo real | Una limpieza nueva enviada entra en la lista sin recargar y el contador sube. |
 
@@ -436,7 +442,7 @@ Como todo se guarda al momento, «sin guardar» significa: un guardado o una fot
 - **Qué cuenta:** limpiezas `enviada` que el jefe **puede** revisar (no limpiadas por él). Así, si el único `admin` limpia un coche, no se queda con un contador que nunca baja. **[Alberto]** D4.
 - **Dónde:** en «Limpieza» de la barra de escritorio, en la pestaña «Limpieza» de la rejilla móvil y en «Revisar» de la subnavegación, con la pastilla en tinta del rol de administrador (11.3). En el aviso de Esta semana no hay pastilla: el número va en el texto («3 limpiezas por revisar»). Solo para `admin`.
 - **Formato:** número; «9+» a partir de 10. Oculto cuando es 0 (sin «0»).
-- **Tiempo real:** se recalcula con `RELEER` cuando cambia `limpiezas`.
+- **Tiempo real:** se recalcula con `RELEER` cuando cambia `limpiezas`. Las aprobadas que aún se pueden deshacer no se cuentan.
 - **Accesibilidad:** el número forma parte del nombre accesible del enlace («Limpieza, 3 por revisar»). Sin `aria-live` en la barra: anunciar cada cambio en todas las pantallas del almacén sería ruido.
 
 ---
@@ -508,7 +514,7 @@ Dos vistas con enlaces de segundo nivel (no `Tabs` de Radix, porque son rutas): 
 
 - **Alta y edición:** `Dialog` como `DialogoPersona` de `Usuarios.tsx`: nombre (obligatorio), alias (opcional, inventado o interno; nunca matrículas reales en datos de prueba), notas. Errores con el mismo `Aviso`.
 - **Orden:** botones «Subir» y «Bajar» (accesibles con teclado y lector), no arrastrar. Nombre accesible: «Subir Coche 2».
-- **Dar de baja:** `AlertDialog` como «Quitar acceso»: «¿Dar de baja Coche 2? Deja de salir en las semanas siguientes. Su historial se conserva.» Si tiene una limpieza de esta semana sin enviar, se avisa: «La limpieza de este martes deja de salir en Esta semana.» (ver T3).
+- **Dar de baja:** `AlertDialog` como «Quitar acceso»: «¿Dar de baja Coche 2? Deja de salir en las semanas siguientes. Su historial se conserva.» Si tiene limpiezas sin enviar, de cualquier martes, se avisa: «Tiene 2 limpiezas sin enviar, que dejan de salir en Esta semana.» (ver T3).
 
 ### 7.2 Puntos de limpieza
 
@@ -707,8 +713,8 @@ Contrastes calculados con la fórmula de WCAG 2.1 sobre los valores HSL de `src/
 | Fila de coche (lo que D.1 llama «tarjeta») | fila de Usuarios:329-345 | ver 11.4 |
 | Fila de punto de la ficha | la misma fila de Usuarios | ver 11.4 |
 | Fila de coche de baja (Gestión) | fila «Sin acceso» de Usuarios:329 | `bg-muted/40` y nombre en `text-muted-foreground`, dentro del grupo «De baja» |
-| Eventos del historial de Limpieza | `ListaHistorial` | la misma forma: `h3` por día, `ol.divide-y rounded-lg border bg-card`, círculo `h-8 w-8 bg-muted text-muted-foreground` con icono `h-4 w-4` |
-| Filtros del historial | Chip de Artículos:18, chips de Historial:85 | `rounded-full border px-3 py-1 text-sm`; activo `border-primary bg-primary text-primary-foreground`; inactivo `bg-card hover:bg-accent` |
+| Eventos del historial de Limpieza | `ListaHistorial` | `ol.divide-y rounded-lg border bg-card` con filas `px-3 py-2.5 text-sm`. Sin círculo: el distintivo ya lleva el icono y la palabra (12.4). En el móvil la lista y los botones ocupan toda la fila, también bajo el círculo del coche (`col-span-2 sm:col-span-1 sm:col-start-2`) |
+| Filtros del historial | Chip de Artículos:18, chips de Historial:85 | `rounded-full border px-3 py-1 text-sm`; activo `border-primary bg-primary text-primary-foreground`; inactivo `bg-card hover:bg-accent`. Se ven de 30 px, pero el objetivo mide 44 px con `relative after:absolute after:inset-x-0 after:-inset-y-2`, y van en `gap-x-2 gap-y-4` para que los objetivos no se pisen. Los dos `Select` van como en el Historial, en `flex flex-col gap-2 sm:flex-row`; «Coche», «Mes» y «Estado» son etiquetas ocultas (`sr-only`), porque el valor elegido ya lo dice |
 | Botón principal | `ui/button` por defecto | `Button` (lima), a 44 px según D10 (11.7) |
 | Botón secundario | Cancelar de Usuarios:229 | `Button variant="outline"` |
 | Botón de icono (menú «...», Subir, Bajar) | Usuarios:349 | `Button variant="ghost" size="icon"` tal cual: mide 44 px desde D10 (11.7). Sin `h-9 w-9` como Usuarios |
@@ -745,6 +751,7 @@ Mismo patrón que los distintivos de Usuarios (`RolYEstado`, Usuarios:378-393): 
 | Rechazada | `bg-peligro-suave text-peligro-texto` («Sin acceso», Usuarios:392; «Bajo mínimo») | 7,61:1 | 10,20:1 | `CircleX` |
 | Retrasada | `bg-aviso-suave text-aviso-texto` (chip «Sin ubicar», Artículos:30) | 8,89:1 | 12,94:1 | `ClockAlert` |
 | Tuya (cola de revisión) | igual que Pendiente | 16,38:1 | 15,05:1 | `UserRound` |
+| Reasignada (historial, M5; añadida por `limpieza` en el paso 5.3, ver §12.3) | igual que Pendiente: sin token nuevo | 16,38:1 | 15,05:1 | `ArrowRightLeft` (el de los traslados del historial del almacén) |
 
 - **Enviada en tinta.** Es el único estilo de distintivo que ya existe y no es ni neutro ni de alerta, y en la app ya significa «administrador». Una enviada está esperando al administrador: no hace falta un color nuevo.
 - **El estado nunca va solo en color:** siempre lleva la palabra. El icono va además, con `aria-hidden`, como `ShieldCheck`. El estado se lee en el nombre accesible de la fila (`limpieza.tarjeta.aria`).
@@ -812,7 +819,7 @@ Hoy no hay contador en la app. Lo más parecido, el número dentro de los chips 
 
 **Banda de sin conexión** (todas las pantallas de Limpieza): la fila «Sin ubicar» de Paneles:364, a todo el ancho bajo la cabecera, `flex items-center gap-2.5 border-b border-aviso-borde bg-aviso-suave px-4 py-2 text-sm text-aviso-texto` con `WifiOff h-4 w-4 shrink-0`.
 
-**Pie fijo** (ficha y revisión): el pie de FichaArticulo:540 (`flex gap-2 border-t px-5 py-3`) fijado abajo, con `fixed inset-x-0 bottom-0 z-20 bg-card pb-[max(env(safe-area-inset-bottom),12px)]` y el contenido dentro de `mx-auto w-full max-w-3xl`. La página lleva `pb-32` para que la última fila no quede tapada, y el contenedor que hace scroll lleva `scroll-pb-36` para que la barra tampoco tape el elemento con foco al tabular (§8).
+**Pie fijo** (ficha y revisión): el pie de FichaArticulo:540 (`flex gap-2 border-t px-5 py-3`) fijado abajo, con `fixed inset-x-0 bottom-0 z-20 bg-card pb-[max(env(safe-area-inset-bottom),12px)]` y el contenido dentro de `mx-auto w-full max-w-3xl px-4` (y no `px-5`: así los botones quedan alineados con las fotos y las listas de la página, que usa `px-4`). La página lleva `pb-32` para que la última fila no quede tapada, y el contenedor que hace scroll lleva `scroll-pb-36` para que la barra tampoco tape el elemento con foco al tabular (§8).
 - Ficha: encima del botón, la línea «Falta: …» en `text-sm text-muted-foreground`; debajo, `Button size="lg" className="w-full"`.
 - Revisión: «Rechazar» `Button variant="outline" size="lg" className="flex-1"` y «Aprobar» `Button size="lg" className="flex-[2]"`. El rojo relleno (`destructive`) se queda para el botón final del diálogo de rechazo, como en las confirmaciones de Usuarios.
 - Sin `viewport-fit=cover` en `index.html`, `env(safe-area-inset-bottom)` vale 0 (§8). El `max(…, 12px)` deja el margen mientras tanto.
@@ -932,6 +939,18 @@ Notas:
 | X del diálogo con icono de 20 px | Icono `h-4 w-4` | Iconos de botón de la app |
 | D8 con la alternativa «usar `text-marca-gris` solo en Limpieza» | Quitada. D7 a D9 son para toda la app o no se aplican | Petición de Alberto |
 
+**Acabado de las pantallas del jefe (paso 5.4, 2026-12-14):**
+
+| Antes | Ahora | Motivo |
+|---|---|---|
+| Región `aria-live` como primer hijo de `main` | Detrás del primer bloque visible (título o «volver»), siempre montada y dentro de `main` | `space-y-5` contaba la región oculta y bajaba el título 20 px respecto a Usuarios e Historial |
+| Chips de estado de 44 px | Aspecto de 30 px con objetivo de 44 px (11.1) | Parecían botones principales |
+| Etiquetas visibles en los filtros del historial | Ocultas, con el mismo texto (11.1) | Igual que el historial del almacén |
+| «Ver eventos» y «Ver la limpieza» apilados en el móvil | En una línea, repartiendo el ancho (`flex-auto px-2 sm:flex-none sm:px-4`) | Cada fila medía unos 50 px de más |
+| «Añadir coche» a la derecha en el móvil | A la izquierda en el móvil y a la derecha desde `sm` (`flex sm:justify-end`) | Como «Añadir punto» y Usuarios |
+| Pie fijo `px-5` | `px-4` (11.5) | Alineado con el contenido |
+| Enlaces «Coches» y «Puntos de limpieza» sin transición | `transition-colors` | Como el resto de la navegación |
+
 **Desajustes con las secciones 0 a 10:** resueltos por `disenador-ux` el 2026-12-09.
 - §4.2 y la tabla de §8 pedían un visor con `ui/dialog` + `ui/carousel`. Ahora la foto grande se abre en el `Dialog` de la app, sin carrusel ni zoom propio (4.2 y 11.6).
 - La tabla de §8 pedía «`ui/badge` (variantes nuevas de color)». Ahora los distintivos van con las clases de Usuarios (11.2).
@@ -940,3 +959,88 @@ Notas:
 - Los esquemas de §2, §4, §6 y §7 escribían las cabeceras de grupo en mayúsculas. Ahora van como se pintan, en minúsculas normales.
 - §4.1 proponía maestro-detalle en `lg`, que no cabe en `max-w-3xl` ni existe en la app. Quitado: lista y revisión son pantallas distintas en todos los tamaños.
 - Los esquemas de §2, §3 y §4 dibujaban tarjetas sueltas, la miniatura de 72 px y fotos a dos columnas. Ahora dibujan las filas de lista (11.4), la miniatura `h-16` y una columna.
+
+---
+
+## 12. Reasignar una limpieza rechazada (M5) y «Reasignada» en el historial
+
+Lo escribe el agente `limpieza` en el paso 5.3 (2026-12-09), a falta de un diseño de `disenador-ux`. Es lo mínimo, hecho con piezas que ya existen (§3, §4 y §11). Lo revisa `disenador-ui` en el paso 5.4. Textos en TEXTOS §14.
+
+**Regla (la decide la base de datos):** `reasignar_limpieza(p_limpieza, p_persona)` de `20261210000000_limpieza_reasignar_y_fotos.sql`. Solo el jefe, solo una limpieza `rechazada`, solo si quien la hizo ya no está activo o ya no tiene rol `limpieza` ni `admin`, y a una persona activa con uno de esos dos roles que no sea quien la rechazó. Cambia solo `limpiado_por` y un trigger deja el evento `reasignada` con el comentario «Reasignada de X a Y». La interfaz solo orienta: si algo ha cambiado, la base de datos lo vuelve a comprobar y la app traduce su HINT (TEXTOS §8).
+
+### 12.1 Dónde aparece: la ficha del coche
+
+No hay pantalla propia. El jefe llega a la limpieza como siempre: desde Esta semana (las rechazadas salen arriba en «Por hacer») o desde el historial («Ver la limpieza»).
+
+```
++-----------------------------------------------+
+| ‹ Esta semana                                 |
+| Coche 2               [Rechazada] [Retrasada] |
+| Martes 1 de diciembre                         |
+| +-------------------------------------------+ |
+| | El jefe la ha devuelto                    | |  banda de rechazo (como siempre)
+| | «Los cristales siguen sucios»             | |
+| +-------------------------------------------+ |
+| +-------------------------------------------+ |
+| | (x) Quien hizo esta limpieza ya no tiene  | |  aviso, tokens `aviso`
+| |     acceso a Limpieza. Reasígnala para    | |  (en lugar de la banda «La limpió
+| |     que otra persona la corrija y la      | |  otra persona»)
+| |     vuelva a enviar.     [ Reasignar ]    | |
+| +-------------------------------------------+ |
+| 3 de 5 hechos            [======----]         |
+| ...puntos en solo lectura...                  |
++-----------------------------------------------+
+```
+
+- **Cuándo sale:** quien mira es `admin`, la limpieza está `rechazada`, no es suya (`limpiado_por` es otra persona) y quien la hizo no tiene acceso. En los demás casos, la ficha queda como estaba (banda «La limpió otra persona», `Lock`).
+- **Cómo sabe la app que el autor no tiene acceso:** el jefe puede leer `perfiles` entero (política «Ver perfiles», con `es_usuario()`, que incluye al `admin`), así que la app lee `id`, `nombre`, `rol` y `activo` (sin el correo) y aplica la misma regla que `persona_en_limpieza()`: sin acceso si no tiene perfil (cuenta borrada), si está inactivo o si su rol no es `limpieza` ni `admin`. Solo pregunta cuando se cumplen las otras tres condiciones; el empleado nunca lee `perfiles` (además, la RLS solo le deja ver el suyo). Mientras no se ha leído la lista, se ve la banda de siempre.
+- **Aspecto:** el aviso con acción de Artículos (`flex flex-wrap items-center gap-3 rounded-xl border border-aviso-borde bg-aviso-suave p-3 text-sm text-aviso-texto`), con `UserRoundX h-4 w-4` y `Button variant="outline"` «Reasignar» (44 px). En el móvil el botón baja a su propia línea a todo el ancho (`basis-full sm:basis-auto`), como «Hacer foto» (§11.4). Es `aviso` y no la banda neutra porque pide una acción al jefe: si nadie la reasigna, esa limpieza no se puede corregir nunca.
+
+### 12.2 Diálogo «Reasignar la limpieza de Coche 2»
+
+El `Dialog` de rechazar (§4.2), con el `Select` de «Se aplica a» de Gestión (§7.2).
+
+```
++---------------------------------------------+
+| Reasignar la limpieza de Coche 2        [x] |
+| Quien la hizo ya no tiene acceso a          |
+| Limpieza. La persona que elijas podrá       |
+| corregirla y volver a enviarla.             |
+|                                             |
+| Reasignar a                                 |  Label
+| [ Elige a una persona                  v ]  |  Select h-11, foco inicial
+| No sale quien la rechazó: nadie revisa su   |  ayuda, aria-describedby
+| propio trabajo.                             |
+|                                             |
+| Las fotos de los puntos revisados hace más  |  nota fija, text-sm muted
+| de 90 días pueden haberse borrado. Si falta |
+| alguna, habrá que repetirla.                |
+|                                             |
+|            [ Cancelar ]  [ Reasignar ]      |  Reasignar: Button principal
++---------------------------------------------+
+```
+
+- **Lista de personas:** activas con rol `limpieza` o `admin`, sin quien la rechazó ni quien la hizo, por nombre. Cada opción con su rol entre paréntesis («Empleado de prueba (Limpieza)», «Jefe (Administrador)»); quien mira, con «(tú)»: el jefe se la puede quedar si no la rechazó él.
+- **«Reasignar»:** principal (lima), no destructivo: no borra nada. `disabled` mientras no se ha elegido a nadie (el foco está en el selector, no en el botón); mientras guarda, `aria-disabled` con `Loader2`, para no perder el foco. Mientras guarda, el diálogo no se cierra.
+- **Fotos de 90 días (M6):** las fotos caducan a los 90 días de la última revisión. Si la limpieza se rechazó hace más de 90 días, sus fotos pueden haberse borrado y la persona nueva verá «Falta: la foto de …» en la ficha. Por eso la nota va siempre, en texto neutro: avisa sin asustar.
+- **Sin nadie a quien dársela:** en lugar del selector, aviso `aviso` con el texto de TEXTOS §14 y solo «Cancelar».
+- **Éxito:** toast «Coche 2 reasignado a Empleado de prueba», se cierra el diálogo y se relee la ficha. El aviso desaparece (quien la tiene ahora sí tiene acceso), así que el foco va al h1 de la ficha. Si el jefe se la ha quedado, la ficha pasa a ser editable.
+- **Errores:**
+  - `persona_invalida`, `es_revisor`, `sin_permiso`, `sin_conexion`, `desconocido`: el diálogo sigue abierto con `Aviso` `role="alert"` «No se ha reasignado. {motivo}» y se relee la lista de personas (puede que alguien haya cambiado de rol).
+  - `no_existe`, `no_rechazada`, `autor_activo`: la limpieza ya no es la que se veía. Se cierra el diálogo, toast de error «No se ha reasignado. {motivo}», se relee la ficha y el foco va al h1.
+- **Escape, Cancelar o la X:** cierra y el foco vuelve a «Reasignar». Lo elegido no se guarda: al abrir otra vez, el selector empieza vacío.
+
+### 12.3 «Reasignada» en el historial
+
+- **Evento:** el evento `reasignada` sale en la lista de eventos de su fila (§6) con el distintivo «Reasignada» y, debajo, su comentario tal cual lo escribe la base de datos («Reasignada de X a Y»), sin comillas: no lo ha escrito nadie a mano. Los comentarios de rechazo sí van entre comillas angulares.
+- **Fila:** una limpieza que se ha reasignado alguna vez lleva también el distintivo «Reasignada», detrás de los de su estado («Rechazada», «Retrasada», «Reasignada»), para que se vea sin desplegar los eventos.
+- **Distintivo:** no había ninguno para «Reasignada» en §11.2. Se usa la pastilla neutra de «Pendiente» y «Tuya» (`bg-muted text-foreground`, 16,38:1 en claro y 15,05:1 en oscuro), sin token nuevo, con el icono `ArrowRightLeft` (el de los traslados del historial del almacén). No es ni un aviso ni un error: es un hecho. La distinguen la palabra y el icono (el estado nunca va solo en color).
+- **«Revisó»:** una reasignación no es una revisión. «Revisó: …» sigue siendo el último rechazo o aprobación.
+
+### 12.4 Decisiones revisadas en 5.4 (2026-12-14)
+
+- **Comentario del historial: aceptada.** En la fila solo se enseña mientras la limpieza sigue rechazada (es el motivo de que esté así). Si se volvió a enviar o se aprobó, el comentario antiguo sigue en sus eventos. DISENO §6 decía «el último comentario» sin más; enseñarlo en una aprobada confundía.
+- **Chips de estado de 44 px: cambiada.** Se ven como los del historial del almacén (30 px) y conservan 44 px de objetivo táctil (11.1).
+- **Eventos sin círculo de icono: aceptada.** El distintivo ya lleva el icono y la palabra; el círculo repetiría el icono y quitaría ancho en el móvil.
+- **«Reasignada» con la pastilla neutra: aceptada.** Reutiliza un estilo que existe, con contraste AA en claro y en oscuro, y es un hecho, no un aviso (12.3).
+- **Aviso de reasignar (12.1):** el icono va arriba, junto a la primera línea (`mt-0.5 self-start`), como en las demás bandas; «Reasignar» lleva `text-foreground` para no heredar el color del aviso.

@@ -193,11 +193,16 @@ Nota de vocabulario: la app de almacén llama «Administrador» al rol `admin` e
 | `limpieza.revision.aprobar` | Aprobar | Botón principal, barra inferior | |
 | `limpieza.revision.rechazar` | Rechazar | Botón `outline` normal, barra inferior | El destructivo es solo `limpieza.rechazo.confirmar`, en el diálogo. |
 | `limpieza.revision.tuya.aviso` | La limpiaste tú. La tiene que revisar otro administrador. | Encima de la barra, `aria-describedby` | Los dos botones quedan desactivados. |
-| `limpieza.revision.toast.aprobada` | {coche} aprobado | Toast tras aprobar | Ver decisión D3 (sección 11). |
+| `limpieza.revision.espera` | Aprobada. Se guarda en unos segundos. | Encima de la barra | Si se vuelve a un coche aprobado que aún se puede deshacer. |
+| `limpieza.revision.revisada` | Esta limpieza ya no está por revisar. | Banda neutra, sin barra | Al abrir una ya aprobada o rechazada. |
+| `limpieza.revision.sin_conexion` | Sin conexión. Podrás revisarla cuando vuelva la red. | Encima de la barra | Botón: «Sin conexión» (`comun.sin_conexion.boton`). |
+| `limpieza.revision.punto.baja` | {punto} (punto ya no activo) | Título de la foto y línea de puntos sin foto | Punto dado de baja con resultado guardado. |
+| `limpieza.revision.toast.aprobada` | {coche} aprobado | Toast tras aprobar, con «Deshacer» | Decisión D3 (sección 11). |
 | `limpieza.revision.toast.rechazada` | {coche} devuelto al empleado de limpieza | Toast tras rechazar | |
-| `limpieza.revision.error.aprobar` | Mensaje de la tabla de errores | Aviso `role="alert"` sobre la barra | El comentario no se pierde. |
-| `limpieza.revision.error.rechazar` | Mensaje de la tabla de errores | Idem | |
-| `limpieza.revision.foto.error` | No se ha podido cargar la foto. | Hueco de foto | Botón «Reintentar». |
+| `limpieza.revision.error.aprobar` | No se ha aprobado {coche}. {motivo} | Toast, 10 segundos | `{motivo}` es el mensaje de la sección 8. Ya se está en el coche siguiente. |
+| `limpieza.revision.error.rechazar` | No se ha rechazado. {motivo} | `role="alert"` dentro del diálogo | El comentario no se pierde. |
+| `limpieza.revision.error.rechazar.fuera` | No se ha rechazado {coche}. {motivo} | Toast, 10 segundos | Si ya se ha salido de la revisión o la limpieza se ha vuelto a enviar. |
+| `limpieza.revision.foto.error` | No se ha podido cargar la foto. | Hueco de foto en la revisión y miniatura de la ficha | Botón «Reintentar» (`aria-label`: «Reintentar la foto de {punto}»). Mientras, «Cargando…». |
 | `limpieza.revision.foto.alt` | {punto}, {coche}, martes {fecha} | `alt` de la foto en la página y en el diálogo | Ejemplo: «Cristales, Coche 2, martes 1 de diciembre». |
 | `limpieza.foto.ampliar` | Ampliar la foto de {punto} | `aria-label` del hueco de foto en la revisión y del botón de la miniatura en la ficha | Abre la foto en `ui/dialog`. Compartida por las dos pantallas. |
 | `limpieza.revision.visor.titulo` | {punto} | Título visible del `ui/dialog` de la foto | Reutiliza `limpieza.revision.punto.titulo` (mismo texto). |
@@ -226,10 +231,10 @@ Nota de vocabulario: la app de almacén llama «Administrador» al rol `admin` e
 | Clave | Texto | Dónde | Nota |
 |---|---|---|---|
 | `limpieza.historial.titulo` | Historial de Limpieza | h1 | |
-| `limpieza.historial.filtro.coche` | Coche | `Label` del `Select` | |
+| `limpieza.historial.filtro.coche` | Coche | Nombre accesible del `Select` | Oculta: no se ve en pantalla. |
 | `limpieza.historial.filtro.coche.todos` | Todos los coches | Primera opción | |
 | `limpieza.historial.filtro.coche.baja` | {coche} (de baja) | Opción de un coche dado de baja | |
-| `limpieza.historial.filtro.mes` | Mes | `Label` del `Select` | Por defecto, el mes en curso. |
+| `limpieza.historial.filtro.mes` | Mes | Nombre accesible del `Select` | Oculta: no se ve en pantalla. Por defecto, el mes en curso. |
 | `limpieza.historial.filtro.mes.valor` | Diciembre 2026 | Opción de mes | Formato «{mes} {año}». |
 | `limpieza.historial.filtro.estado` | Estado | Etiqueta del grupo de chips | |
 | `limpieza.historial.chip.todos` | Todos | Chip | |
@@ -242,9 +247,12 @@ Nota de vocabulario: la app de almacén llama «Administrador» al rol `admin` e
 | `limpieza.historial.fila.reviso` | Revisó: {autor} · {fecha}, {hora} | Línea de la fila | |
 | `limpieza.historial.fila.sin_revisar` | Sin revisar | Línea de la fila | Cuando sigue enviada. |
 | `limpieza.historial.fila.comentario` | «{comentario}» | Último comentario, si lo hay | |
-| `limpieza.historial.eventos.ver` | Ver eventos | Colapsable de la fila | `aria-label`: «Ver los eventos de {coche}». |
-| `limpieza.historial.eventos.ocultar` | Ocultar eventos | Colapsable abierto | |
-| `limpieza.historial.evento` | {accion} · {autor} · {fecha}, {hora} | Línea de cada evento | `{accion}` es Enviada, Aprobada o Rechazada. |
+| `limpieza.historial.eventos.ver` | Ver eventos | Colapsable de la fila | `aria-label`: «Ver eventos de {coche}». Cambiado en el paso 5.3 (antes «Ver los eventos de {coche}») para que el nombre accesible empiece por el texto visible (WCAG 2.5.3). |
+| `limpieza.historial.eventos.ocultar` | Ocultar eventos | Colapsable abierto | `aria-label`: «Ocultar eventos de {coche}». |
+| `limpieza.historial.evento` | {accion} · {autor} · {fecha}, {hora} | Línea de cada evento | `{accion}` es Enviada, Aprobada, Rechazada o, desde M5, Reasignada; va en su distintivo (DISENO §12.3). Hoy: «hoy, 10:42». Debajo, el comentario: el de un rechazo entre comillas angulares; el de una reasignación («Reasignada de {persona} a {persona}», lo escribe la base de datos), tal cual. |
+| `limpieza.distintivo.reasignada` | Reasignada | Distintivo del evento y de la fila de una limpieza reasignada | Pastilla neutra, sin token nuevo (DISENO §11.2 y §12.3). |
+| `limpieza.historial.autor.vacio` | Sin nombre | En lugar de `{autor}` si el evento no lo trae | Mismo texto que el historial del almacén. |
+| `limpieza.historial.anuncio` | {n} limpiezas / 1 limpieza | Región `aria-live` al cambiar un filtro | Si hay más páginas: «30 limpiezas o más». Sin resultados: `limpieza.historial.vacio.filtros`. |
 | `limpieza.historial.ver_limpieza` | Ver la limpieza | Enlace de la fila | `aria-label`: «Ver la limpieza de {coche}, martes {fecha}». Abre la ficha en solo lectura. |
 | `limpieza.historial.ver_mas` | Ver más | Botón de paginación | Como en el historial del almacén. |
 | `limpieza.historial.vacio` | Todavía no hay limpiezas en el historial. | Estado vacío sin filtros | |
@@ -278,10 +286,11 @@ Nota de vocabulario: la app de almacén llama «Administrador» al rol `admin` e
 | `limpieza.gestion.coches.error.guardar` | No se ha podido guardar. Revisa los datos y vuelve a probar. | `Aviso` dentro del diálogo | El diálogo no se cierra ni se vacía. |
 | `limpieza.gestion.coches.baja.titulo` | ¿Dar de baja {coche}? | Título del `AlertDialog` | |
 | `limpieza.gestion.coches.baja.texto` | Deja de salir en las semanas siguientes. Su historial se conserva. | Descripción | |
-| `limpieza.gestion.coches.baja.texto.abierta` | La limpieza de este martes deja de salir en Esta semana. | Añadido solo si hay una limpieza sin enviar esta semana | Ver D6. |
+| `limpieza.gestion.coches.baja.texto.abierta` | Tiene {n} limpiezas sin enviar, que dejan de salir en Esta semana. | Añadido solo si hay limpiezas sin enviar, de cualquier martes | Singular: «Tiene 1 limpieza sin enviar, que deja de salir en Esta semana.». Ver D6. |
 | `limpieza.gestion.coches.baja.confirmar` | Dar de baja | Botón del `AlertDialog` | |
 | `limpieza.gestion.coches.baja.cancelar` | Cancelar | Botón | |
 | `limpieza.gestion.coches.toast.anadido` | {coche} añadido | Toast | |
+| `limpieza.gestion.toast.editado` | Cambios guardados | Toast al editar un coche o un punto | |
 | `limpieza.gestion.coches.toast.baja` | {coche} dado de baja | Toast | |
 | `limpieza.gestion.coches.toast.alta` | {coche} vuelve a salir en Esta semana | Toast | |
 | `limpieza.gestion.coches.vacio.titulo` | Todavía no hay coches. | Estado vacío | |
@@ -301,6 +310,11 @@ Nota de vocabulario: la app de almacén llama «Administrador» al rol `admin` e
 | `limpieza.gestion.puntos.guardar.nuevo` | Añadir punto | Botón del diálogo | |
 | `limpieza.gestion.puntos.guardar.editar` | Guardar cambios | Botón del diálogo | |
 | `limpieza.gestion.puntos.error.nombre` | Escribe el nombre del punto. | Error de validación | |
+| `limpieza.gestion.puntos.aplica.fijo` | Para cambiarlo, da de baja este punto y añade otro. | Bajo «Se aplica a», al editar | A qué coche se aplica no se cambia. |
+| `limpieza.gestion.puntos.baja.titulo` | ¿Dar de baja {punto}? | Título del `AlertDialog` | |
+| `limpieza.gestion.puntos.baja.texto` | Deja de pedirse en las limpiezas que aún no se han enviado. Lo ya hecho se conserva. | Descripción | |
+| `limpieza.gestion.puntos.toast.baja` | {punto} dado de baja | Toast | |
+| `limpieza.gestion.puntos.toast.alta` | {punto} vuelve a la lista | Toast | |
 | `limpieza.gestion.puntos.foto.si` | {punto} pide foto | Toast al activar el `Switch` | |
 | `limpieza.gestion.puntos.foto.no` | {punto} ya no pide foto | Toast al desactivarlo | |
 | `limpieza.gestion.puntos.aviso` | Los cambios afectan a las limpiezas que aún no se han enviado. Las enviadas no cambian. | Aviso fijo en la vista | |
@@ -319,6 +333,7 @@ Estos son los mensajes que la app muestra cuando algo falla al guardar. **La app
 |---|---|---|---|
 | `sin_permiso` | hint | Una negativa de permisos que la base de datos señala con código (también los 42501 de RLS, nota 3) | No tienes permiso para hacer esto. Si crees que es un error, habla con el jefe. |
 | `ya_revisada` | hint | Otro administrador ya ha aprobado o rechazado la limpieza | Otro administrador ya la ha revisado. La lista se ha actualizado. |
+| `reenviada` | cliente | Aprobar o rechazar un envío que ya no es el último: la limpieza se ha vuelto a enviar (0 filas y sigue enviada) | La limpieza se ha vuelto a enviar. Revísala otra vez. |
 | `no_pendiente` | hint | Enviar o corregir una limpieza que ya no está pendiente ni rechazada | Esta limpieza ya no se puede enviar. La lista se ha actualizado. |
 | `no_suya` | hint | Tocar una limpieza que hizo otra persona | Esta limpieza la ha hecho otra persona. Si esa persona ya no está, pide al jefe que te la reasigne. |
 | `no_existe` | hint | Reasignar una limpieza que ya no existe (solo `reasignar_limpieza`) | Esta limpieza ya no existe. La lista se ha actualizado. |
@@ -341,7 +356,7 @@ Uso: en la ficha, el mensaje aparece sobre el botón «Marcar como limpio» con 
 
 **Lo que la base de datos no puede señalar** (la app lo resuelve en el cliente):
 
-1. **Un cambio que la RLS deja en 0 filas no da error.** La app pide `.select()` después de cada escritura y, si vuelve vacío, trata el caso así: en la ficha y en la revisión, `no_suya` si la limpieza no es de quien la toca; `ya_revisada` si ya no está enviada porque otro la revisó. En la lista de Esta semana, un vacío se trata como «ya no se puede enviar» (`no_pendiente`) y se refresca.
+1. **Un cambio que la RLS deja en 0 filas no da error.** La app pide `.select()` después de cada escritura y, si vuelve vacío, trata el caso así: en la ficha y en la revisión, `no_suya` si la limpieza no es de quien la toca; `ya_revisada` si ya no está enviada porque otro la revisó y `reenviada` si sigue enviada pero con otra hora de envío. En la lista de Esta semana, un vacío se trata como «ya no se puede enviar» (`no_pendiente`) y se refresca.
 2. **`formato_foto` y `tamano_foto` no vienen de `error.hint`.** Llegan del servicio de Storage, con el código 415 (tipo no admitido) o 413 (tamaño). La app los traduce a su texto por el código HTTP.
 3. **Las violaciones de RLS llegan como 42501** y se traducen siempre a `sin_permiso`. No hace falta un hint para ellas.
 4. **Sin hint, manda el SQLSTATE.** Si la base de datos no envía hint, la app mira el código de error: 23514 con la restricción `limpiezas_rechazo_con_comentario` es `sin_comentario`; 23514 con `limpiezas_nadie_se_revisa` es `propia`. Cualquier otro caso, `desconocido`.
@@ -435,7 +450,7 @@ Para cada una: el texto de la propuesta recomendada y la alternativa. Marcado co
 
 ### D6. Coches dados de baja con una limpieza sin enviar
 
-- **[Recomendada]** Dejan de salir en Esta semana y en el contador. Quedan en el historial con la marca «de baja». Texto del diálogo de baja: «La limpieza de este martes deja de salir en Esta semana.».
+- **[Recomendada]** Dejan de salir en Esta semana y en el contador. Quedan en el historial con la marca «de baja». Texto del diálogo de baja: ver `limpieza.gestion.coches.baja.texto.abierta`.
 - **[Alternativa]** Siguen saliendo, con la marca «De baja», hasta que alguien las envíe.
   - Texto del diálogo de baja: «La limpieza de este martes sigue en Esta semana hasta que se envíe.».
   - Distintivo en la tarjeta: «De baja».
@@ -464,7 +479,7 @@ Diferencias entre `DISENO.md` y `FICHA.md` que se han resuelto aquí, y que conv
 4. **Título de Gestión.** `DISENO.md` usa «Gestión». Se propone «Gestión de Limpieza», igual que «Historial de Limpieza», para que el h1 diga de qué apartado es.
 5. **Reintentar y volver a probar.** Se usan dos verbos distintos (sección 0). `DISENO.md` mezclaba «Reintentar» y «Volver a probar» en la misma pantalla.
 6. **«Jefe» y «Administrador».** Limpieza habla del «jefe». La app de almacén llama «Administrador» al rol en Usuarios y en el menú. Se mantiene el nombre del rol. Si Alberto prefiere «Jefe» también en el menú, es un cambio de `ROLES`, no de Limpieza.
-7. **Códigos de error.** Fijados por la auditoría de seguridad y aplicados en la sección 8. Cada `RAISE EXCEPTION` lleva un mensaje en español y un código estable en `HINT` (llega como `error.hint` en supabase-js). La app traduce el código y no muestra el mensaje de la base de datos. Los nuevos son `sin_puntos` y `foto_invalida`. Con M5 (reasignar una rechazada, 2026-12-09) se añaden `no_existe`, `no_rechazada`, `autor_activo`, `persona_invalida` y `es_revisor`. Pendiente para la fase 5: el botón «Reasignar», el selector de persona y la etiqueta «Reasignada» del historial.
+7. **Códigos de error.** Fijados por la auditoría de seguridad y aplicados en la sección 8. Cada `RAISE EXCEPTION` lleva un mensaje en español y un código estable en `HINT` (llega como `error.hint` en supabase-js). La app traduce el código y no muestra el mensaje de la base de datos. Los nuevos son `sin_puntos` y `foto_invalida`. Con M5 (reasignar una rechazada, 2026-12-09) se añaden `no_existe`, `no_rechazada`, `autor_activo`, `persona_invalida` y `es_revisor`. Hecho en el paso 5.3: el botón «Reasignar», el selector de persona y la etiqueta «Reasignada» del historial (sección 14 y DISENO §12).
 8. **Aprobar y la FICHA.** La FICHA dice que «aprobada» es definitiva (propuesta). Con D3 recomendada (deshacer de 5 segundos), eso se cumple solo si la escritura se hace al acabar ese tiempo. Confirmar en D3.
 9. **Color de «Enviada».** Sin token nuevo. El distintivo «Enviada» va en la pastilla en tinta del rol administrador (DISENO §11.2) y la banda de la ficha es neutra, `bg-muted/40` (DISENO §11.5). El texto no cambia en ningún sitio.
 
@@ -472,3 +487,26 @@ Pendiente antes de la fase 3:
 
 - Alberto decide D1 a D6 (sección 11). Si no responde, se implementan las recomendadas.
 - Quien implemente cambia el «Close» de `ui/dialog` y `ui/sheet` por «Cerrar» (sección 12).
+
+---
+
+## 14. Reasignar una limpieza rechazada (M5)
+
+Añadida por el agente `limpieza` en el paso 5.3 (2026-12-09). Diseño en `docs/limpieza/DISENO.md` §12. Los errores de `reasignar_limpieza()` ya estaban en la sección 8 (`no_existe`, `no_rechazada`, `autor_activo`, `persona_invalida`, `es_revisor` y `sin_permiso`). Datos de ejemplo inventados.
+
+| Clave | Texto | Dónde | Nota |
+|---|---|---|---|
+| `limpieza.reasignar.aviso` | Quien hizo esta limpieza ya no tiene acceso a Limpieza. Reasígnala para que otra persona la corrija y la vuelva a enviar. | Aviso `aviso` de la ficha, solo el jefe | Sustituye a `limpieza.ficha.banda.ajena` cuando se puede reasignar. |
+| `limpieza.reasignar.boton` | Reasignar | Botón del aviso | `aria-label`: «Reasignar la limpieza de {coche}». |
+| `limpieza.reasignar.titulo` | Reasignar la limpieza de {coche} | Título del `Dialog` | |
+| `limpieza.reasignar.descripcion` | Quien la hizo ya no tiene acceso a Limpieza. La persona que elijas podrá corregirla y volver a enviarla. | Descripción | |
+| `limpieza.reasignar.etiqueta` | Reasignar a | `Label` del `Select` | |
+| `limpieza.reasignar.placeholder` | Elige a una persona | Texto del `Select` vacío | |
+| `limpieza.reasignar.opcion` | {persona} ({rol}) | Opción del `Select` | `{rol}` es «Limpieza» o «Administrador», los nombres de `ROLES`. Quien mira: «{persona} (tú)». |
+| `limpieza.reasignar.ayuda` | No sale quien la rechazó: nadie revisa su propio trabajo. | Bajo el `Select`, `aria-describedby` | |
+| `limpieza.reasignar.fotos` | Las fotos de los puntos revisados hace más de 90 días pueden haberse borrado. Si falta alguna, habrá que repetirla. | Nota fija del diálogo | Texto neutro (M6: las fotos caducan a los 90 días de la última revisión). |
+| `limpieza.reasignar.nadie` | No hay nadie a quien reasignarla. Hace falta otra persona con la cuenta activa y el rol Limpieza o Administrador. Se da de alta en Usuarios. | Aviso `aviso` en lugar del `Select` | Solo queda «Cancelar». |
+| `limpieza.reasignar.cancelar` | Cancelar | Botón | `comun.cancelar`. |
+| `limpieza.reasignar.confirmar` | Reasignar | Botón principal | Desactivado hasta elegir a alguien; «Reasignar» con `Loader2` mientras guarda. |
+| `limpieza.reasignar.toast` | {coche} reasignado a {persona} | Toast de éxito | Ejemplo: «Coche 2 reasignado a Empleado de prueba». |
+| `limpieza.reasignar.error` | No se ha reasignado. {motivo} | `Aviso` `role="alert"` dentro del diálogo, o toast de error si la limpieza ha cambiado (`no_existe`, `no_rechazada`, `autor_activo`) | `{motivo}`: el texto de la sección 8. |

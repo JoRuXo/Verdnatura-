@@ -1,0 +1,487 @@
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { Archive, ArchiveRestore, Info, Loader2, Pencil, Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
+import type { Punto } from "../modelo";
+import {
+  cambiarActivoPunto,
+  cambiarPideFoto,
+  cambiosDeOrden,
+  conOrden,
+  crearPunto,
+  editarPunto,
+  guardarOrden,
+  mensajeGestion,
+  mover,
+  ordenActual,
+  porOrden,
+  siguienteOrden,
+  useAvisoAlSalir,
+  useCacheGestion,
+  useEnfocar,
+  type CocheGestion,
+  type DatosGestion,
+} from "../useGestion";
+import { AvisoError, Vacio } from "./comunes";
+import { BotonesOrden, DESACTIVADO, DialogoBaja, Grupo, MenuFila, OPCION, OPCION_PELIGRO } from "./GestionComunes";
+
+// Gestión > Puntos de limpieza (DISENO §7.2, TEXTOS §7): la lista de cada coche.
+// Un punto es común (coche_id vacío) o propio de un coche, y puede pedir foto.
+// Dar de baja pone activo = false: los resultados ya guardados se conservan.
+
+const ANADIR = "[data-anadir]";
+const opciones = (id: string) => `[data-opciones="${id}"]`;
+/** Valor del selector para los puntos comunes (los coches van por su id). */
+const COMUNES = "comunes";
+
+const conPunto = (p: Punto) => (d: DatosGestion) => ({ ...d, puntos: [...d.puntos.filter((x) => x.id !== p.id), p].sort(porOrden) });
+
+function DialogoPunto({
+  abierto,
+  punto,
+  lista,
+  coches,
+  orden,
+  onCerrar,
+  alCerrarFoco,
+  onGuardado,
+}: {
+  abierto: boolean;
+  punto: Punto | null;
+  /** Lista que se estaba viendo: el alta se aplica a ella salvo que se cambie. */
+  lista: string;
+  coches: CocheGestion[];
+  orden: number;
+  onCerrar: () => void;
+  alCerrarFoco: () => void;
+  onGuardado: (p: Punto, nuevo: boolean) => Promise<void>;
+}) {
+  const [nombre, setNombre] = useState("");
+  const [pideFoto, setPideFoto] = useState(false);
+  const [aplica, setAplica] = useState(COMUNES);
+  const [errorNombre, setErrorNombre] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [guardando, setGuardando] = useState(false);
+  const campoNombre = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!abierto) return;
+    setNombre(punto?.nombre ?? "");
+    setPideFoto(punto?.pideFoto ?? false);
+    setAplica(punto ? (punto.cocheId ?? COMUNES) : lista);
+    setErrorNombre(null);
+    setError(null);
+  }, [abierto, punto, lista]);
+
+  const sucio = abierto && (nombre !== (punto?.nombre ?? "") || pideFoto !== (punto?.pideFoto ?? false));
+  useAvisoAlSalir(sucio || guardando);
+
+  const guardar = async () => {
+    if (guardando) return;
+    if (!nombre.trim()) {
+      setErrorNombre("Escribe el nombre del punto.");
+      campoNombre.current?.focus();
+      return;
+    }
+    setErrorNombre(null);
+    setError(null);
+    setGuardando(true);
+    try {
+      const guardado = punto
+        ? await editarPunto(punto.id, { nombre, pideFoto })
+        : await crearPunto({ nombre, pideFoto, cocheId: aplica === COMUNES ? null : aplica }, orden);
+      await onGuardado(guardado, !punto);
+      onCerrar();
+    } catch (e) {
+      setError(mensajeGestion(e));
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  const noCerrar = (e: Event) => guardando && e.preventDefault();
+  const nombreCoche = (id: string | null) => (id ? (coches.find((c) => c.id === id)?.nombre ?? "") : "Todos los coches");
+
+  return (
+    <Dialog open={abierto} onOpenChange={(a) => !a && !guardando && onCerrar()}>
+      <DialogContent
+        className="max-h-[90dvh] max-w-md overflow-y-auto"
+        aria-describedby={undefined}
+        onEscapeKeyDown={noCerrar}
+        onInteractOutside={noCerrar}
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          alCerrarFoco();
+        }}
+      >
+        <DialogHeader>
+          <DialogTitle>{punto ? "Editar punto" : "Añadir punto"}</DialogTitle>
+        </DialogHeader>
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            void guardar();
+          }}
+          className="space-y-4"
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor="punto-nombre">Nombre del punto</Label>
+            <Input
+              id="punto-nombre"
+              ref={campoNombre}
+              value={nombre}
+              onChange={(e) => setNombre(e.target.value)}
+              maxLength={80}
+              autoComplete="off"
+              autoFocus
+              aria-invalid={!!errorNombre || undefined}
+              aria-describedby={errorNombre ? "punto-nombre-error" : undefined}
+              className="h-11"
+            />
+            {errorNombre && (
+              <p id="punto-nombre-error" role="alert" className="text-sm text-peligro-texto">
+                {errorNombre}
+              </p>
+            )}
+          </div>
+
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1">
+              <Label htmlFor="punto-foto">Pide foto</Label>
+              <p id="punto-foto-ayuda" className="text-xs text-muted-foreground">
+                El empleado tiene que hacer una foto para marcar este punto.
+              </p>
+            </div>
+            <Switch id="punto-foto" checked={pideFoto} onCheckedChange={setPideFoto} aria-describedby="punto-foto-ayuda" className="mt-1" />
+          </div>
+
+          {punto ? (
+            // A qué se aplica no se cambia al editar: lo ya hecho en este punto es de esos coches
+            <div className="space-y-1">
+              <p className="text-sm font-medium">Se aplica a</p>
+              <p className="text-sm">{nombreCoche(punto.cocheId)}</p>
+              <p className="text-xs text-muted-foreground">Para cambiarlo, da de baja este punto y añade otro.</p>
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              <Label htmlFor="punto-aplica">Se aplica a</Label>
+              <Select value={aplica} onValueChange={setAplica}>
+                <SelectTrigger id="punto-aplica" className="h-11">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={COMUNES} className="min-h-11">
+                    Todos los coches
+                  </SelectItem>
+                  {coches.map((c) => (
+                    <SelectItem key={c.id} value={c.id} className="min-h-11">
+                      {c.nombre}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          {error && <AvisoError>{error}</AvisoError>}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => !guardando && onCerrar()}>
+              Cancelar
+            </Button>
+            <Button type="submit" aria-disabled={guardando || undefined} className={DESACTIVADO}>
+              {guardando && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+              {punto ? "Guardar cambios" : "Añadir punto"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function FilaPunto({
+  p,
+  primero,
+  ultimo,
+  bloqueado,
+  enLinea,
+  guardandoFoto,
+  onFoto,
+  onMover,
+  onEditar,
+  onBaja,
+  onAlta,
+}: {
+  p: Punto;
+  primero: boolean;
+  ultimo: boolean;
+  bloqueado: boolean;
+  enLinea: boolean;
+  guardandoFoto: boolean;
+  onFoto: (pide: boolean) => void;
+  onMover: (paso: -1 | 1) => void;
+  onEditar: () => void;
+  onBaja: () => void;
+  onAlta: () => void;
+}) {
+  const noFoto = guardandoFoto || !enLinea;
+  return (
+    <li className={cn("flex items-center gap-3 px-4 py-3", !p.activo && "bg-muted/40")}>
+      <div className="min-w-0 flex-1">
+        <p id={`punto-${p.id}`} className={cn("break-words font-medium", !p.activo && "text-muted-foreground")}>
+          {p.nombre}
+        </p>
+        {p.activo ? (
+          // «Pide foto» se guarda al momento (DISENO §7.2); toda la etiqueta es el objetivo táctil
+          <label className="inline-flex min-h-11 cursor-pointer items-center gap-3 text-sm text-muted-foreground">
+            <span id={`pide-foto-${p.id}`}>Pide foto</span>
+            <Switch
+              checked={p.pideFoto}
+              onCheckedChange={(v) => !noFoto && onFoto(v)}
+              aria-labelledby={`punto-${p.id} pide-foto-${p.id}`}
+              aria-disabled={noFoto || undefined}
+              aria-busy={guardandoFoto || undefined}
+              className={DESACTIVADO}
+            />
+          </label>
+        ) : (
+          p.pideFoto && <p className="text-sm text-muted-foreground">Pide foto</p>
+        )}
+      </div>
+      {p.activo && <BotonesOrden id={p.id} nombre={p.nombre} primero={primero} ultimo={ultimo} bloqueado={bloqueado} onMover={onMover} />}
+      <MenuFila id={p.id} nombre={p.nombre}>
+        {p.activo ? (
+          <>
+            <DropdownMenuItem onSelect={onEditar} disabled={!enLinea} className={OPCION}>
+              <Pencil className="h-4 w-4" aria-hidden="true" /> Editar
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onBaja} disabled={!enLinea} className={OPCION_PELIGRO}>
+              <Archive className="h-4 w-4" aria-hidden="true" /> Dar de baja
+            </DropdownMenuItem>
+          </>
+        ) : (
+          <DropdownMenuItem onSelect={onAlta} disabled={!enLinea} className={OPCION}>
+            <ArchiveRestore className="h-4 w-4" aria-hidden="true" /> Volver a dar de alta
+          </DropdownMenuItem>
+        )}
+      </MenuFila>
+    </li>
+  );
+}
+
+export function GestionPuntos({ datos, enLinea, anunciar }: { datos: DatosGestion; enLinea: boolean; anunciar: (texto: string) => void }) {
+  const cache = useCacheGestion();
+  const enfocar = useEnfocar();
+  const [lista, setLista] = useState(COMUNES);
+  const [dialogo, setDialogo] = useState<{ abierto: boolean; punto: Punto | null; volverA: string }>({
+    abierto: false,
+    punto: null,
+    volverA: ANADIR,
+  });
+  const [baja, setBaja] = useState<{ abierto: boolean; punto: Punto | null }>({ abierto: false, punto: null });
+  const [moviendo, setMoviendo] = useState(false);
+  const [guardandoFoto, setGuardandoFoto] = useState<ReadonlySet<string>>(new Set());
+  const [error, setError] = useState<string | null>(null);
+
+  const cochesActivos = datos.coches.filter((c) => c.activo);
+  // Si el coche elegido se da de baja (aquí o desde otro sitio), se vuelve a los comunes
+  const actual = lista !== COMUNES && !cochesActivos.some((c) => c.id === lista) ? COMUNES : lista;
+  const cocheId = actual === COMUNES ? null : actual;
+  const deLista = datos.puntos.filter((p) => p.cocheId === cocheId);
+  const activos = deLista.filter((p) => p.activo);
+  const deBaja = deLista.filter((p) => !p.activo);
+  const heredados = cocheId ? datos.puntos.filter((p) => p.cocheId === null && p.activo) : [];
+
+  const abrirAlta = () => enLinea && setDialogo({ abierto: true, punto: null, volverA: ANADIR });
+
+  const guardado = async (p: Punto, nuevo: boolean) => {
+    await cache.poner(conPunto(p));
+    // Se enseña la lista donde ha quedado el punto
+    if (nuevo) setLista(p.cocheId ?? COMUNES);
+    toast.success(nuevo ? `${p.nombre} añadido` : "Cambios guardados");
+    void cache.releer();
+  };
+
+  const cambiarFoto = async (p: Punto, pide: boolean) => {
+    if (guardandoFoto.has(p.id) || !enLinea) return;
+    setGuardandoFoto((s) => new Set(s).add(p.id));
+    setError(null);
+    await cache.poner(conPunto({ ...p, pideFoto: pide }));
+    try {
+      await cambiarPideFoto(p.id, pide);
+      toast.success(pide ? `${p.nombre} pide foto` : `${p.nombre} ya no pide foto`);
+    } catch (e) {
+      await cache.poner(conPunto(p));
+      setError(mensajeGestion(e));
+    } finally {
+      setGuardandoFoto((s) => {
+        const n = new Set(s);
+        n.delete(p.id);
+        return n;
+      });
+      void cache.releer();
+    }
+  };
+
+  const moverPunto = async (p: Punto, paso: -1 | 1) => {
+    if (moviendo || !enLinea) return;
+    const nueva = mover(activos, p.id, paso);
+    if (nueva === activos) return;
+    const cambios = cambiosDeOrden(nueva);
+    const anteriores = ordenActual(activos, cambios);
+    setMoviendo(true);
+    setError(null);
+    await cache.poner((d) => ({ ...d, puntos: conOrden(d.puntos, cambios) }));
+    enfocar(`[data-mover="${p.id}:${paso}"]`);
+    try {
+      await guardarOrden("limpieza_puntos", cambios);
+      anunciar(`${p.nombre}: puesto ${nueva.findIndex((x) => x.id === p.id) + 1} de ${nueva.length}`);
+    } catch (e) {
+      // Se ve otra vez el orden de antes, también sin red; `releer` trae lo que haya quedado guardado
+      await cache.poner((d) => ({ ...d, puntos: conOrden(d.puntos, anteriores) }));
+      enfocar(`[data-mover="${p.id}:${paso}"]`);
+      setError(mensajeGestion(e));
+    } finally {
+      setMoviendo(false);
+      void cache.releer();
+    }
+  };
+
+  const volverAlta = async (p: Punto) => {
+    setError(null);
+    try {
+      const nuevo = await cambiarActivoPunto(p.id, true, siguienteOrden(datos.puntos));
+      await cache.poner(conPunto(nuevo));
+      enfocar(opciones(p.id));
+      toast.success(`${p.nombre} vuelve a la lista`);
+    } catch (e) {
+      setError(mensajeGestion(e));
+    } finally {
+      void cache.releer();
+    }
+  };
+
+  const confirmarBaja = async () => {
+    const p = baja.punto;
+    if (!p) return;
+    const nuevo = await cambiarActivoPunto(p.id, false);
+    await cache.poner(conPunto(nuevo));
+    toast.success(`${p.nombre} dado de baja`);
+    void cache.releer();
+  };
+
+  const botonAnadir = (clase?: string) => (
+    <Button data-anadir className={cn("gap-2", DESACTIVADO, clase)} aria-disabled={!enLinea || undefined} onClick={abrirAlta}>
+      <Plus className="h-4 w-4" aria-hidden="true" /> Añadir punto
+    </Button>
+  );
+
+  const fila = (p: Punto, i: number, de: Punto[]) => (
+    <FilaPunto
+      key={p.id}
+      p={p}
+      primero={i === 0}
+      ultimo={i === de.length - 1}
+      bloqueado={moviendo || !enLinea}
+      enLinea={enLinea}
+      guardandoFoto={guardandoFoto.has(p.id)}
+      onFoto={(pide) => void cambiarFoto(p, pide)}
+      onMover={(paso) => void moverPunto(p, paso)}
+      onEditar={() => setDialogo({ abierto: true, punto: p, volverA: opciones(p.id) })}
+      onBaja={() => setBaja({ abierto: true, punto: p })}
+      onAlta={() => void volverAlta(p)}
+    />
+  );
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="w-full space-y-1.5 sm:w-72">
+          <Label htmlFor="puntos-lista">Qué puntos ver</Label>
+          <Select value={actual} onValueChange={setLista}>
+            <SelectTrigger id="puntos-lista" className="h-11">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={COMUNES} className="min-h-11">
+                Comunes a todos los coches
+              </SelectItem>
+              {cochesActivos.map((c) => (
+                <SelectItem key={c.id} value={c.id} className="min-h-11">
+                  Propios de {c.nombre}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        {activos.length > 0 && botonAnadir()}
+      </div>
+
+      <p className="flex items-start gap-3 rounded-xl border bg-muted/40 p-3 text-sm">
+        <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        Los cambios afectan a las limpiezas que aún no se han enviado. Las enviadas no cambian.
+      </p>
+
+      {error && <AvisoError>{error}</AvisoError>}
+
+      {activos.length > 0 ? (
+        <ul className="divide-y overflow-hidden rounded-xl border" aria-busy={moviendo || undefined}>
+          {activos.map((p, i) => fila(p, i, activos))}
+        </ul>
+      ) : cocheId ? (
+        <Vacio titulo="Este coche no tiene puntos propios. Le tocan los comunes.">{botonAnadir("mt-4")}</Vacio>
+      ) : (
+        <Vacio titulo="Todavía no hay puntos.">
+          <p className="text-sm">Sin puntos, los coches no se pueden marcar como limpios.</p>
+          {botonAnadir("mt-4")}
+        </Vacio>
+      )}
+
+      {heredados.length > 0 && (
+        <Grupo titulo="Estos puntos también le tocan:">
+          <ul className="divide-y overflow-hidden rounded-xl border">
+            {heredados.map((p) => (
+              <li key={p.id} className="px-4 py-3 text-muted-foreground">
+                <p className="break-words font-medium">{p.nombre}</p>
+                {p.pideFoto && <p className="text-sm">Pide foto</p>}
+              </li>
+            ))}
+          </ul>
+        </Grupo>
+      )}
+
+      {deBaja.length > 0 && (
+        <Grupo titulo="De baja">
+          <ul className="divide-y overflow-hidden rounded-xl border">{deBaja.map((p, i) => fila(p, i, deBaja))}</ul>
+        </Grupo>
+      )}
+
+      <DialogoPunto
+        abierto={dialogo.abierto}
+        punto={dialogo.punto}
+        lista={actual}
+        coches={cochesActivos}
+        orden={siguienteOrden(datos.puntos)}
+        onCerrar={() => setDialogo((d) => ({ ...d, abierto: false }))}
+        alCerrarFoco={() => enfocar(dialogo.volverA, ANADIR)}
+        onGuardado={guardado}
+      />
+      <DialogoBaja
+        abierto={baja.abierto}
+        titulo={`¿Dar de baja ${baja.punto?.nombre ?? ""}?`}
+        texto="Deja de pedirse en las limpiezas que aún no se han enviado. Lo ya hecho se conserva."
+        onConfirmar={confirmarBaja}
+        onCerrar={() => setBaja((b) => ({ ...b, abierto: false }))}
+        alCerrarFoco={() => enfocar(baja.punto ? opciones(baja.punto.id) : ANADIR, ANADIR)}
+      />
+    </div>
+  );
+}

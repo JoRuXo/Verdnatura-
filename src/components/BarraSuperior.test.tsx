@@ -14,6 +14,15 @@ vi.mock("@/auth/sesion", () => ({
 }));
 // Exportar lee artículos y mapa: aquí solo se mira si se monta
 vi.mock("@/exportar/DialogoExportar", () => ({ DialogoExportar: () => <p>Diálogo de exportar montado</p> }));
+// El contador de Limpieza sin base de datos: se mira con qué se pregunta y cómo se pinta
+const contador = vi.hoisted(() => ({ n: 0, llamadas: [] as [string, boolean][] }));
+vi.mock("@/limpieza/contador", async (original) => ({
+  ...(await original<typeof import("@/limpieza/contador")>()),
+  usePorRevisar: (yo: string, activo: boolean) => {
+    contador.llamadas.push([yo, activo]);
+    return activo ? contador.n : 0;
+  },
+}));
 
 import { BarraSuperior } from "./BarraSuperior";
 import { FUNCIONES } from "@/funciones";
@@ -31,6 +40,8 @@ beforeAll(() => {
 const encendida = FUNCIONES.limpieza;
 beforeEach(() => {
   FUNCIONES.limpieza = true;
+  contador.n = 0;
+  contador.llamadas = [];
 });
 afterEach(() => {
   FUNCIONES.limpieza = encendida;
@@ -112,5 +123,50 @@ describe("empleado de limpieza", () => {
       "Como el dispositivo",
       "Salir",
     ]);
+  });
+});
+
+describe("contador de pendientes de revisar (DISENO §5 y §11.3)", () => {
+  it("el administrador lo ve en Limpieza, en la barra y en la pestaña del móvil, con el número en el nombre", () => {
+    contador.n = 3;
+    abrir("admin");
+    const [escritorio, movil] = navegaciones();
+    for (const nav of [escritorio, movil]) {
+      const enlace = within(nav).getByRole("link", { name: "Limpieza, 3 por revisar" });
+      expect(enlace).toHaveAttribute("href", "/limpieza");
+      // La pastilla no se lee dos veces: el número ya va en el nombre del enlace
+      expect(within(enlace).getByText("3")).toHaveAttribute("aria-hidden", "true");
+    }
+    expect(contador.llamadas).toContainEqual(["p-1", true]);
+  });
+
+  it("desde 10 pone «9+»", () => {
+    contador.n = 12;
+    abrir("admin");
+    const [escritorio] = navegaciones();
+    expect(within(escritorio).getByRole("link", { name: "Limpieza, 12 por revisar" })).toHaveTextContent("9+");
+  });
+
+  it("con 0 no se pinta", () => {
+    abrir("admin");
+    const [escritorio] = navegaciones();
+    expect(within(escritorio).getByRole("link", { name: "Limpieza" }).textContent).toBe("Limpieza");
+  });
+
+  it.each([
+    ["equipo", "/"],
+    ["limpieza", "/limpieza"],
+  ] as [Rol, string][])("%s no pregunta nada", (rol, ruta) => {
+    contador.n = 3;
+    abrir(rol, ruta);
+    expect(contador.llamadas.every(([, activo]) => !activo)).toBe(true);
+    expect(screen.queryByText("3")).not.toBeInTheDocument();
+  });
+
+  it("con Limpieza apagada, tampoco el administrador", () => {
+    FUNCIONES.limpieza = false;
+    contador.n = 3;
+    abrir("admin");
+    expect(contador.llamadas.every(([, activo]) => !activo)).toBe(true);
   });
 });

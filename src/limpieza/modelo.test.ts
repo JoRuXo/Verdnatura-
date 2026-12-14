@@ -1,7 +1,40 @@
 import { describe, expect, it } from "vitest";
 import {
+  agruparPorMartes,
+  DISTINTIVOS,
+  aParams,
+  candidatosReasignar,
+  distintivosHistorial,
+  etiquetaPersona,
+  eventoDeFila,
+  fechaYHora,
+  hayFiltros,
+  leerFiltros,
+  mesesHistorial,
+  nombreMes,
+  rangoMes,
+  reasignarCambioLaLimpieza,
+  resumenHistorial,
+  sePuedeReasignar,
+  textoEvento,
+  tieneAccesoLimpieza,
+  type Evento,
+  type Persona,
   agruparSemana,
+  cabeceraRevision,
   codigoDeError,
+  colaRevision,
+  comentarioValido,
+  contenidoRevision,
+  estadoRevision,
+  esPropia,
+  fotosDe,
+  lineaCola,
+  nombreFilaCola,
+  posicionEnCola,
+  siguienteEnCola,
+  textoPorRevisar,
+  textoSinFoto,
   cuando,
   cuandoConDia,
   deFila,
@@ -282,7 +315,7 @@ describe("filas de la base de datos", () => {
       comentario: "Los cristales siguen sucios",
       created_at: "",
       updated_at: "",
-      coches: { id: "c-1", nombre: "Coche 1", alias: "C-01", notas: "", orden: 1, activo: true, created_at: "", updated_at: "" },
+      coches: { id: "c-1", nombre: "Coche 1", alias: "C-01", orden: 1, activo: true },
       limpieza_resultados: [{ limpieza_id: "l-1", punto_id: "p-1", hecho: true, ruta_foto: "l-1/a.jpg", created_at: "", updated_at: "" }],
     });
     expect(l.estado).toBe("rechazada");
@@ -360,5 +393,295 @@ describe("reintentos y motivo de una negativa", () => {
   it("en la revisión: si ya no está enviada, otro la ha revisado", () => {
     expect(motivoSinPermiso({ estado: "aprobada", limpiadoPor: "otra" }, "yo", "revision")).toBe("ya_revisada");
     expect(motivoSinPermiso({ estado: "enviada", limpiadoPor: "otra" }, "yo", "revision")).toBe("sin_permiso");
+  });
+
+  it("en la revisión: si sigue enviada pero es otro envío, se ha vuelto a enviar", () => {
+    const l = { estado: "enviada" as const, limpiadoPor: "otra", limpiadoEn: "2026-12-08T09:42:00.123456+00:00" };
+    expect(motivoSinPermiso(l, "yo", "revision", { limpiadoEn: "2026-12-08T09:42:00.123456+00:00" })).toBe("sin_permiso");
+    expect(motivoSinPermiso(l, "yo", "revision", { limpiadoEn: "2026-12-08T08:00:00.5+00:00" })).toBe("reenviada");
+  });
+});
+
+describe("cola de revisión (DISENO §4.1)", () => {
+  const enviada = (id: string, semana: string, limpiadoEn: string, limpiadoPor = "p-empleado", o: Partial<Limpieza> = {}) =>
+    limpieza({ id, semana, estado: "enviada", limpiadoPor, limpiadoEn, ...o });
+
+  it("solo las enviadas, de la más antigua a la más reciente; las del propio jefe, aparte", () => {
+    const lista = [
+      enviada("1", "2026-12-08", "2026-12-08T09:42:00Z"),
+      enviada("4", "2026-12-08", "2026-12-08T08:00:00Z", "p-jefe"),
+      enviada("2", "2026-12-01", "2026-12-01T16:10:00Z"),
+      enviada("3", "2026-12-08", "2026-12-08T07:30:00Z"),
+      limpieza({ id: "5", estado: "pendiente" }),
+      limpieza({ id: "6", estado: "aprobada", limpiadoPor: "p-empleado", limpiadoEn: "2026-12-08T07:00:00Z" }),
+    ];
+    const { porRevisar, tuyas } = colaRevision(lista, "p-jefe");
+    expect(porRevisar.map((l) => l.id)).toEqual(["2", "3", "1"]);
+    expect(tuyas.map((l) => l.id)).toEqual(["4"]);
+  });
+
+  it("las aprobadas que aún se pueden deshacer (D3) ya no salen", () => {
+    const lista = [enviada("1", "2026-12-08", "2026-12-08T09:00:00Z"), enviada("2", "2026-12-08", "2026-12-08T10:00:00Z")];
+    expect(colaRevision(lista, "p-jefe", new Set(["1"])).porRevisar.map((l) => l.id)).toEqual(["2"]);
+  });
+
+  it("propia: la limpió quien mira (sin nadie que la enviara, no es de nadie)", () => {
+    expect(esPropia({ limpiadoPor: "p-jefe" }, "p-jefe")).toBe(true);
+    expect(esPropia({ limpiadoPor: "p-empleado" }, "p-jefe")).toBe(false);
+    expect(esPropia({ limpiadoPor: null }, "p-jefe")).toBe(false);
+  });
+
+  it("posición «1 de 3» y la siguiente tras revisar: la de detrás o, si era la última, la primera que quede", () => {
+    const cola = [{ id: "a" }, { id: "b" }, { id: "c" }];
+    expect(posicionEnCola(cola, "b")).toEqual({ n: 2, m: 3 });
+    expect(posicionEnCola(cola, "x")).toBeNull();
+    expect(siguienteEnCola(cola, "a")).toBe("b");
+    expect(siguienteEnCola(cola, "c")).toBe("a");
+    expect(siguienteEnCola([{ id: "a" }], "a")).toBeNull();
+    expect(siguienteEnCola(cola, "x")).toBe("a");
+  });
+
+  it("textos de la fila: fotos en singular o plural, «hoy» y la fecha del martes", () => {
+    const l = enviada("2", "2026-12-01", "2026-12-01T16:10:00Z", "p-empleado", {
+      resultados: [
+        { puntoId: "p1", hecho: true, rutaFoto: "x/1.jpg" },
+        { puntoId: "p2", hecho: true, rutaFoto: null },
+      ],
+    });
+    expect(fotosDe(l)).toBe(1);
+    expect(lineaCola(l, MIERCOLES_9)).toBe("Enviada el 1 de diciembre a las 17:10 · 1 foto");
+    expect(nombreFilaCola(l, "p-jefe", MIERCOLES_9)).toBe("Coche 2, martes 1 de diciembre, enviada el 1 de diciembre a las 17:10, 1 foto");
+    const hoy = enviada("1", "2026-12-08", "2026-12-09T09:42:00Z", "p-jefe");
+    expect(lineaCola(hoy, MIERCOLES_9)).toBe("Enviada hoy a las 10:42 · 0 fotos");
+    expect(nombreFilaCola(hoy, "p-jefe", MIERCOLES_9)).toMatch(/, tuya$/);
+  });
+
+  it("aviso de Esta semana: «1 limpieza por revisar» y «3 limpiezas por revisar»", () => {
+    expect(textoPorRevisar(1)).toBe("1 limpieza por revisar");
+    expect(textoPorRevisar(3)).toBe("3 limpiezas por revisar");
+  });
+});
+
+describe("revisión de un coche (DISENO §4.2)", () => {
+  const PUNTOS = [
+    punto("asientos", "Asientos", { orden: 1 }),
+    punto("cristales", "Cristales", { orden: 3, pideFoto: true }),
+    punto("suelo", "Suelo", { orden: 2, pideFoto: true, cocheId: "c-1" }),
+    punto("volante", "Volante", { orden: 4 }),
+    punto("ruedas", "Ruedas", { orden: 5, pideFoto: true, activo: false }),
+    punto("maletero", "Maletero", { orden: 6, cocheId: "c-2" }),
+  ];
+  const resultados: Resultado[] = [
+    { puntoId: "asientos", hecho: true, rutaFoto: null },
+    { puntoId: "cristales", hecho: true, rutaFoto: "id/cristales.jpg" },
+    { puntoId: "suelo", hecho: true, rutaFoto: "id/suelo.jpg" },
+    { puntoId: "volante", hecho: true, rutaFoto: null },
+    { puntoId: "ruedas", hecho: true, rutaFoto: "id/ruedas.jpg" },
+  ];
+
+  it("una foto por punto hecho con foto, en orden; uno dado de baja con resultado se sigue viendo (T4)", () => {
+    const { fotos, sinFoto } = contenidoRevision("c-1", PUNTOS, resultados);
+    expect(fotos.map((f) => [f.punto.nombre, f.ruta])).toEqual([
+      ["Suelo", "id/suelo.jpg"],
+      ["Cristales", "id/cristales.jpg"],
+      ["Ruedas", "id/ruedas.jpg"],
+    ]);
+    expect(textoSinFoto(sinFoto)).toBe("Puntos sin foto, hechos: Asientos y Volante.");
+    expect(textoSinFoto([PUNTOS[4]])).toBe("Puntos sin foto, hechos: Ruedas (punto ya no activo).");
+    expect(textoSinFoto([])).toBe("");
+  });
+
+  it("no enseña puntos de otro coche ni puntos sin hacer", () => {
+    const { fotos, sinFoto } = contenidoRevision("c-1", PUNTOS, [{ puntoId: "volante", hecho: false, rutaFoto: null }]);
+    expect(fotos).toEqual([]);
+    expect(sinFoto).toEqual([]);
+  });
+
+  it("cabecera: martes, quién la limpió (si se sabe) y cuándo se envió", () => {
+    const l = limpieza({ id: "2", semana: "2026-12-01", estado: "enviada", limpiadoPor: "p-empleado", limpiadoEn: "2026-12-01T16:10:00Z" });
+    expect(cabeceraRevision(l, "Empleado de prueba", MIERCOLES_9)).toBe("Martes 1 de diciembre · Limpió: Empleado de prueba · Enviada el 1 de diciembre a las 17:10");
+    expect(cabeceraRevision(l, "", MIERCOLES_9)).toBe("Martes 1 de diciembre · Enviada el 1 de diciembre a las 17:10");
+  });
+
+  it("aprobar y rechazar: nunca la propia, solo si está enviada y con red; en espera, tampoco", () => {
+    const enviada = { estado: "enviada" as const, limpiadoPor: "p-empleado" };
+    expect(estadoRevision({ l: enviada, yo: "p-jefe", enLinea: true, enEspera: false })).toEqual({ puede: true, bloqueo: null, texto: "" });
+    expect(estadoRevision({ l: { ...enviada, limpiadoPor: "p-jefe" }, yo: "p-jefe", enLinea: true, enEspera: false })).toMatchObject({
+      puede: false,
+      bloqueo: "propia",
+      texto: "La limpiaste tú. La tiene que revisar otro administrador.",
+    });
+    expect(estadoRevision({ l: enviada, yo: "p-jefe", enLinea: false, enEspera: false })).toMatchObject({ puede: false, bloqueo: "sin-conexion" });
+    expect(estadoRevision({ l: { ...enviada, estado: "aprobada" }, yo: "p-jefe", enLinea: true, enEspera: false })).toMatchObject({
+      puede: false,
+      bloqueo: "revisada",
+    });
+    expect(estadoRevision({ l: enviada, yo: "p-jefe", enLinea: true, enEspera: true })).toMatchObject({ puede: false, bloqueo: "en-espera" });
+  });
+
+  it("el comentario de un rechazo no puede ser solo espacios", () => {
+    expect(comentarioValido("   \n ")).toBe(false);
+    expect(comentarioValido(" Repasar el volante ")).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe("historial de Limpieza (DISENO §6)", () => {
+  const evento = (id: number, accion: Evento["accion"], fecha: string, o: Partial<Evento> = {}): Evento => ({
+    id,
+    limpiezaId: "l-1",
+    accion,
+    autor: accion === "enviada" ? "Empleado de prueba" : "Jefe de prueba",
+    comentario: "",
+    fecha,
+    ...o,
+  });
+
+  it("lee los eventos de la base de datos y descarta una acción que no conoce", () => {
+    const fila = { id: 7, limpieza_id: "l-1", coche_nombre: "Coche 1", semana: "2026-12-08", accion: "reasignada", autor: "Jefe de prueba", comentario: "Reasignada de A a B", fecha: "2026-12-08T10:00:00Z" };
+    expect(eventoDeFila(fila)).toEqual({ id: 7, limpiezaId: "l-1", accion: "reasignada", autor: "Jefe de prueba", comentario: "Reasignada de A a B", fecha: "2026-12-08T10:00:00Z" });
+    expect(eventoDeFila({ ...fila, accion: "otra" })).toBeNull();
+  });
+
+  it("fechas del historial: «hoy, 10:42» o «8 de diciembre, 10:42», en hora de Ámsterdam", () => {
+    expect(fechaYHora("2026-12-08T09:42:00Z", MARTES_8)).toBe("hoy, 10:42");
+    expect(fechaYHora("2026-12-08T09:42:00Z", MIERCOLES_9)).toBe("8 de diciembre, 10:42");
+    // 23:30 UTC del día 8 ya es día 9 en Ámsterdam
+    expect(fechaYHora("2026-12-08T23:30:00Z", a("2026-12-20T10:00:00Z"))).toBe("9 de diciembre, 00:30");
+    expect(textoEvento(evento(1, "enviada", "2026-12-08T09:42:00Z"), MIERCOLES_9)).toBe("Enviada · Empleado de prueba · 8 de diciembre, 10:42");
+    expect(textoEvento(evento(2, "aprobada", "2026-12-08T11:05:00Z", { autor: " " }), MIERCOLES_9)).toBe("Aprobada · Sin nombre · 8 de diciembre, 12:05");
+  });
+
+  it("aprobada: quién la limpió y quién la revisó, sin comentario", () => {
+    const r = resumenHistorial({ estado: "aprobada", comentario: "" }, [
+      evento(2, "aprobada", "2026-12-08T11:05:00Z"),
+      evento(1, "enviada", "2026-12-08T09:42:00Z"),
+    ]);
+    expect(r.limpio?.id).toBe(1);
+    expect(r.reviso?.id).toBe(2);
+    expect(r).toMatchObject({ sinRevisar: false, comentario: "", reasignada: false });
+    expect(r.eventos.map((e) => e.id)).toEqual([1, 2]);
+  });
+
+  it("rechazada: el comentario del rechazo; reenviada, queda «sin revisar» y el rechazo, en los eventos", () => {
+    const enviada = evento(1, "enviada", "2026-12-08T09:42:00Z");
+    const rechazo = evento(2, "rechazada", "2026-12-08T11:05:00Z", { comentario: "Los cristales siguen sucios" });
+    const rechazada = resumenHistorial({ estado: "rechazada", comentario: "Los cristales siguen sucios" }, [enviada, rechazo]);
+    expect(rechazada).toMatchObject({ comentario: "Los cristales siguen sucios", sinRevisar: false });
+    expect(rechazada.reviso?.id).toBe(2);
+    // Si la fila ya no trae el comentario, se toma el del evento
+    expect(resumenHistorial({ estado: "rechazada", comentario: "" }, [enviada, rechazo]).comentario).toBe("Los cristales siguen sucios");
+
+    const reenvio = evento(3, "enviada", "2026-12-09T08:00:00Z");
+    const reenviada = resumenHistorial({ estado: "enviada", comentario: "" }, [enviada, rechazo, reenvio]);
+    expect(reenviada.limpio?.id).toBe(3);
+    expect(reenviada).toMatchObject({ reviso: null, sinRevisar: true, comentario: "" });
+  });
+
+  it("pendiente sin eventos: ni «Limpió» ni «Revisó»", () => {
+    expect(resumenHistorial({ estado: "pendiente", comentario: "" }, [])).toMatchObject({ limpio: null, reviso: null, sinRevisar: false, comentario: "", reasignada: false });
+  });
+
+  it("reasignada (M5): lleva su distintivo detrás de los de su estado", () => {
+    const r = resumenHistorial({ estado: "rechazada", comentario: "Repasar" }, [
+      evento(1, "enviada", "2026-12-01T09:00:00Z"),
+      evento(2, "rechazada", "2026-12-01T12:00:00Z", { comentario: "Repasar" }),
+      evento(3, "reasignada", "2026-12-08T09:00:00Z", { comentario: "Reasignada de Empleado A a Empleado B" }),
+    ]);
+    expect(r.reasignada).toBe(true);
+    // La reasignación no es una revisión: «Revisó» sigue siendo el rechazo
+    expect(r.reviso?.id).toBe(2);
+    expect(distintivosHistorial({ estado: "rechazada", semana: "2026-12-01" }, r.reasignada, MARTES_8)).toEqual(["rechazada", "retrasada", "reasignada"]);
+    expect(distintivosHistorial({ estado: "aprobada", semana: "2026-12-08" }, false, MARTES_8)).toEqual(["aprobada"]);
+    expect(DISTINTIVOS.reasignada.nombre).toBe("Reasignada");
+  });
+
+  it("agrupa por martes, del más reciente al más antiguo, y dentro por el orden de los coches", () => {
+    const grupos = agruparPorMartes([
+      limpieza({ id: "2", semana: "2026-12-01" }),
+      limpieza({ id: "3", semana: "2026-12-08" }),
+      limpieza({ id: "1", semana: "2026-12-08" }),
+    ]);
+    expect(grupos.map((g) => [g.semana, g.limpiezas.map((l) => l.id)])).toEqual([
+      ["2026-12-08", ["1", "3"]],
+      ["2026-12-01", ["2"]],
+    ]);
+  });
+
+  it("meses: el de cada limpieza es el de su martes; del actual hacia atrás hasta la primera", () => {
+    expect(rangoMes("2026-12")).toEqual({ desde: "2026-12-01", hasta: "2027-01-01" });
+    expect(rangoMes("2026-02")).toEqual({ desde: "2026-02-01", hasta: "2026-03-01" });
+    expect(nombreMes("2026-12")).toBe("Diciembre 2026");
+    expect(mesesHistorial("2026-10-27", MARTES_8)).toEqual(["2026-12", "2026-11", "2026-10"]);
+    expect(mesesHistorial(null, MARTES_8)).toEqual(["2026-12"]);
+    expect(mesesHistorial("2026-12-08", MARTES_8)).toEqual(["2026-12"]);
+    // Un mes de la dirección que no está en la lista se añade en su sitio; uno mal escrito, no
+    expect(mesesHistorial("2026-11-03", MARTES_8, "2025-06")).toEqual(["2026-12", "2026-11", "2025-06"]);
+    expect(mesesHistorial("2026-11-03", MARTES_8, "2025-13")).toEqual(["2026-12", "2026-11"]);
+    // Cambio de año
+    expect(mesesHistorial("2026-11-24", a("2027-01-05T10:00:00Z"))).toEqual(["2027-01", "2026-12", "2026-11"]);
+  });
+
+  it("filtros en la dirección: lo que no vale se ignora; los de por defecto no se escriben", () => {
+    expect(leerFiltros(new URLSearchParams(""), MARTES_8)).toEqual({ coche: null, mes: "2026-12", estado: null });
+    expect(leerFiltros(new URLSearchParams("coche=2b6e5c1a-1111-4a4a-9b9b-000000000002&mes=2026-11&estado=rechazada"), MARTES_8)).toEqual({ coche: "2b6e5c1a-1111-4a4a-9b9b-000000000002", mes: "2026-11", estado: "rechazada" });
+    expect(leerFiltros(new URLSearchParams("mes=noviembre&estado=retrasada"), MARTES_8)).toEqual({ coche: null, mes: "2026-12", estado: null });
+    // Un coche que no es un uuid daría error en la base de datos: se ignora
+    expect(leerFiltros(new URLSearchParams("coche=c-2"), MARTES_8).coche).toBeNull();
+    expect(aParams({ coche: null, mes: "2026-12", estado: null }, MARTES_8).toString()).toBe("");
+    expect(aParams({ coche: "c-2", mes: "2026-11", estado: "aprobada" }, MARTES_8).toString()).toBe("coche=c-2&mes=2026-11&estado=aprobada");
+    expect(hayFiltros({ coche: null, mes: "2026-12", estado: null }, MARTES_8)).toBe(false);
+    expect(hayFiltros({ coche: null, mes: "2026-11", estado: null }, MARTES_8)).toBe(true);
+    expect(hayFiltros({ coche: null, mes: "2026-12", estado: "enviada" }, MARTES_8)).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe("reasignar una rechazada (M5)", () => {
+  const persona = (id: string, rol: string, activo = true, nombre = `Persona ${id}`): Persona => ({ id, nombre, rol, activo });
+  const rechazada = { estado: "rechazada" as const, limpiadoPor: "p-antiguo", revisadoPor: "p-jefe" };
+
+  it("tiene acceso quien está activo con rol limpieza o admin (como persona_en_limpieza())", () => {
+    expect(tieneAccesoLimpieza(persona("a", "limpieza"))).toBe(true);
+    expect(tieneAccesoLimpieza(persona("a", "admin"))).toBe(true);
+    expect(tieneAccesoLimpieza(persona("a", "equipo"))).toBe(false);
+    expect(tieneAccesoLimpieza(persona("a", "limpieza", false))).toBe(false);
+    expect(tieneAccesoLimpieza(undefined)).toBe(false);
+  });
+
+  it("se ofrece al jefe si quien la hizo está de baja, cambió de rol o ya no tiene perfil", () => {
+    expect(sePuedeReasignar(rechazada, "admin", [persona("p-antiguo", "limpieza", false)])).toBe(true);
+    expect(sePuedeReasignar(rechazada, "admin", [persona("p-antiguo", "equipo")])).toBe(true);
+    expect(sePuedeReasignar(rechazada, "admin", [])).toBe(true);
+  });
+
+  it("no se ofrece si su autor sigue con acceso, si no es rechazada, a quien no es jefe o sin la lista de personas", () => {
+    expect(sePuedeReasignar(rechazada, "admin", [persona("p-antiguo", "limpieza")])).toBe(false);
+    expect(sePuedeReasignar({ ...rechazada, estado: "enviada" }, "admin", [])).toBe(false);
+    expect(sePuedeReasignar({ ...rechazada, estado: "pendiente", limpiadoPor: null }, "admin", [])).toBe(false);
+    expect(sePuedeReasignar(rechazada, "limpieza", [])).toBe(false);
+    expect(sePuedeReasignar(rechazada, "admin", undefined)).toBe(false);
+  });
+
+  it("candidatos: activos con rol limpieza o admin, sin quien la rechazó; por nombre", () => {
+    const personas = [
+      persona("p-jefe", "admin", true, "Jefe de prueba"),
+      persona("p-otro-jefe", "admin", true, "Administrador de prueba"),
+      persona("p-nuevo", "limpieza", true, "Empleado nuevo"),
+      persona("p-baja", "limpieza", false, "Empleado de baja"),
+      persona("p-almacen", "equipo", true, "Persona del almacén"),
+      persona("p-antiguo", "equipo", true, "Empleado antiguo"),
+    ];
+    expect(candidatosReasignar(rechazada, personas).map((p) => p.id)).toEqual(["p-otro-jefe", "p-nuevo"]);
+    expect(etiquetaPersona(personas[2], "p-otro-jefe")).toBe("Empleado nuevo (Limpieza)");
+    expect(etiquetaPersona(personas[1], "p-jefe")).toBe("Administrador de prueba (Administrador)");
+    expect(etiquetaPersona(personas[1], "p-otro-jefe")).toBe("Administrador de prueba (tú)");
+  });
+
+  it("los errores que cambian la limpieza cierran el diálogo; los de la persona, no", () => {
+    expect(["no_existe", "no_rechazada", "autor_activo"].every((c) => reasignarCambioLaLimpieza(c as never))).toBe(true);
+    expect(["persona_invalida", "es_revisor", "sin_permiso", "desconocido"].some((c) => reasignarCambioLaLimpieza(c as never))).toBe(false);
+    expect(codigoDeError({ hint: "es_revisor" })).toBe("es_revisor");
+    expect(MENSAJES.es_revisor).toBe("Quien rechazó esta limpieza no puede quedársela. Elige a otra persona.");
   });
 });

@@ -1,4 +1,4 @@
-import { CircleCheck, CircleDashed, CircleX, ClockAlert, Send, type LucideIcon } from "lucide-react";
+import { ArrowRightLeft, CircleCheck, CircleDashed, CircleX, ClockAlert, Send, UserRound, type LucideIcon } from "lucide-react";
 import type { Tables } from "@/integrations/supabase/types";
 
 // Limpieza de coches eléctricos: filas, estados y reglas puras (docs/limpieza/FICHA.md).
@@ -44,7 +44,14 @@ export type Limpieza = {
   resultados: Resultado[];
 };
 
-export const cocheDeFila = (f: Tables<"coches">): Coche => ({ id: f.id, nombre: f.nombre, alias: f.alias, orden: f.orden, activo: f.activo });
+/**
+ * Columnas de un coche fuera de Gestión. Sin `notas`: son del jefe y no tienen que viajar
+ * al móvil del empleado. Se piden una a una, nunca `coches(*)`.
+ */
+export const COLUMNAS_COCHE = "id, nombre, alias, orden, activo";
+export type FilaCoche = Pick<Tables<"coches">, "id" | "nombre" | "alias" | "orden" | "activo">;
+
+export const cocheDeFila = (f: FilaCoche): Coche => ({ id: f.id, nombre: f.nombre, alias: f.alias, orden: f.orden, activo: f.activo });
 
 export const puntoDeFila = (f: Tables<"limpieza_puntos">): Punto => ({
   id: f.id,
@@ -56,7 +63,7 @@ export const puntoDeFila = (f: Tables<"limpieza_puntos">): Punto => ({
 });
 
 export type FilaLimpieza = Tables<"limpiezas"> & {
-  coches: Tables<"coches"> | null;
+  coches: FilaCoche | null;
   limpieza_resultados: Tables<"limpieza_resultados">[] | null;
 };
 
@@ -263,7 +270,11 @@ export function agruparSemana(limpiezas: Limpieza[], ahora: Date = new Date()) {
 // Distintivos de estado (DISENO §11.2): las clases de los distintivos de Usuarios
 // ---------------------------------------------------------------------------
 
-export type Distintivo = EstadoLimpieza | "retrasada";
+/**
+ * «tuya»: solo en la cola de revisión, en las que limpió quien mira (DISENO §4.1).
+ * «reasignada»: en el historial, en el evento y en la fila de una limpieza reasignada (M5, DISENO §12).
+ */
+export type Distintivo = EstadoLimpieza | "retrasada" | "tuya" | "reasignada";
 
 export const DISTINTIVOS: Record<Distintivo, { nombre: string; clase: string; icono: LucideIcon }> = {
   pendiente: { nombre: "Pendiente", clase: "bg-muted text-foreground", icono: CircleDashed },
@@ -271,6 +282,9 @@ export const DISTINTIVOS: Record<Distintivo, { nombre: string; clase: string; ic
   aprobada: { nombre: "Aprobada", clase: "bg-correcto-suave text-correcto-texto", icono: CircleCheck },
   rechazada: { nombre: "Rechazada", clase: "bg-peligro-suave text-peligro-texto", icono: CircleX },
   retrasada: { nombre: "Retrasada", clase: "bg-aviso-suave text-aviso-texto", icono: ClockAlert },
+  tuya: { nombre: "Tuya", clase: "bg-muted text-foreground", icono: UserRound },
+  // Sin token nuevo: la pastilla neutra de «Pendiente» y «Tuya»; la distingue la palabra y el icono del traslado del historial del almacén
+  reasignada: { nombre: "Reasignada", clase: "bg-muted text-foreground", icono: ArrowRightLeft },
 };
 
 /**
@@ -292,12 +306,316 @@ export function nombreFila(l: Limpieza, hechos: number, total: number, ahora: Da
 }
 
 // ---------------------------------------------------------------------------
+// Revisión del jefe (DISENO §4, TEXTOS §5)
+// ---------------------------------------------------------------------------
+
+const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+
+/** Fotos que tiene una limpieza: puntos hechos con su foto. */
+export const fotosDe = (l: { resultados: Resultado[] }) => l.resultados.filter((r) => r.hecho && !!r.rutaFoto?.trim()).length;
+
+/** La limpió quien mira: no la puede aprobar ni rechazar (lo impide el trigger; aquí solo se refleja). */
+export const esPropia = (l: { limpiadoPor: string | null }, yo: string) => !!l.limpiadoPor && l.limpiadoPor === yo;
+
+const instante = (iso: string | null) => (iso ? Date.parse(iso) : 0);
+// La más antigua primero: por martes y, dentro del mismo martes, por la hora de envío
+const porEnvio = (a: Limpieza, b: Limpieza) => a.semana.localeCompare(b.semana) || instante(a.limpiadoEn) - instante(b.limpiadoEn) || porCoche(a, b);
+
+/**
+ * Cola de revisión (DISENO §4.1): las enviadas, de la más antigua a la más reciente.
+ * Las que limpió quien mira van aparte («Las tuyas»), al final. `enEspera`: las que se
+ * acaban de aprobar y aún se pueden deshacer (D3); ya no salen en la cola.
+ */
+export function colaRevision(limpiezas: Limpieza[], yo: string, enEspera: ReadonlySet<string> = new Set()) {
+  const enviadas = limpiezas.filter((l) => l.estado === "enviada" && !enEspera.has(l.id)).sort(porEnvio);
+  return { porRevisar: enviadas.filter((l) => !esPropia(l, yo)), tuyas: enviadas.filter((l) => esPropia(l, yo)) };
+}
+
+/** Posición en la cola para «1 de 3» (null si no está: una de «Las tuyas» o ya revisada). */
+export function posicionEnCola(porRevisar: { id: string }[], id: string) {
+  const i = porRevisar.findIndex((l) => l.id === id);
+  return i < 0 ? null : { n: i + 1, m: porRevisar.length };
+}
+
+/** La que toca después de revisar `actual`: la de detrás y, si era la última, la primera que quede. */
+export function siguienteEnCola(porRevisar: { id: string }[], actual: string): string | null {
+  const i = porRevisar.findIndex((l) => l.id === actual);
+  const orden = i < 0 ? porRevisar : [...porRevisar.slice(i + 1), ...porRevisar.slice(0, i)];
+  return orden.find((l) => l.id !== actual)?.id ?? null;
+}
+
+/** «1 limpieza por revisar» / «3 limpiezas por revisar» (aviso de Esta semana). */
+export const textoPorRevisar = (n: number) => `${plural(n, "limpieza", "limpiezas")} por revisar`;
+
+/** Línea de la fila en la cola: «Enviada hoy a las 10:42 · 3 fotos». */
+export function lineaCola(l: Limpieza, ahora: Date = new Date()) {
+  const fotos = plural(fotosDe(l), "foto", "fotos");
+  return l.limpiadoEn ? `Enviada ${cuando(l.limpiadoEn, ahora)} · ${fotos}` : fotos;
+}
+
+/** Nombre accesible de la fila de la cola (`limpieza.revision.tarjeta.aria`). */
+export function nombreFilaCola(l: Limpieza, yo: string, ahora: Date = new Date()) {
+  const enviada = l.limpiadoEn ? `, enviada ${cuando(l.limpiadoEn, ahora)}` : "";
+  return `${l.coche.nombre}, ${fechaLarga(l.semana)}${enviada}, ${plural(fotosDe(l), "foto", "fotos")}${esPropia(l, yo) ? ", tuya" : ""}`;
+}
+
+/** Cabecera de la revisión: «Martes 1 de diciembre · Limpió: … · Enviada el 1 de diciembre a las 17:10». */
+export function cabeceraRevision(l: Limpieza, autor: string, ahora: Date = new Date()) {
+  return [
+    conMayuscula(fechaLarga(l.semana)),
+    autor.trim() ? `Limpió: ${autor.trim()}` : "",
+    l.limpiadoEn ? `Enviada ${cuando(l.limpiadoEn, ahora)}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+const ordenPuntos = (a: Punto, b: Punto) => a.orden - b.orden || a.nombre.localeCompare(b.nombre, "es");
+
+export type FotoRevision = { punto: Punto; ruta: string };
+
+/**
+ * Qué se enseña en la revisión de un coche: una foto grande por punto hecho con foto y,
+ * debajo, los hechos sin foto. `puntos` son todos los del coche, también los dados de
+ * baja: uno de baja con resultado guardado se sigue viendo (trampa T4).
+ */
+export function contenidoRevision(cocheId: string, puntos: Punto[], resultados: Resultado[]) {
+  const r = porPunto(resultados);
+  const hechos = puntos
+    .filter((p) => (p.cocheId == null || p.cocheId === cocheId) && r.get(p.id)?.hecho)
+    .sort(ordenPuntos);
+  const fotos: FotoRevision[] = hechos.flatMap((p) => {
+    const ruta = r.get(p.id)?.rutaFoto?.trim();
+    return ruta ? [{ punto: p, ruta }] : [];
+  });
+  const sinFoto = hechos.filter((p) => !r.get(p.id)?.rutaFoto?.trim());
+  return { fotos, sinFoto };
+}
+
+/** Nombre de un punto en la revisión: los dados de baja lo dicen (trampa T4). */
+export const nombrePuntoRevision = (p: Punto) => (p.activo ? p.nombre : `${p.nombre} (punto ya no activo)`);
+
+/** «Puntos sin foto, hechos: Asientos y Volante.» ("" si no hay ninguno). */
+export const textoSinFoto = (puntos: Punto[]) => (puntos.length ? `Puntos sin foto, hechos: ${enLista(puntos.map(nombrePuntoRevision))}.` : "");
+
+export type BloqueoRevision = "revisada" | "en-espera" | "propia" | "sin-conexion";
+
+/**
+ * Si se puede aprobar o rechazar y, si no, por qué (texto siempre visible encima de los
+ * botones). La base de datos lo vuelve a comprobar todo (trigger limpieza_reglas).
+ */
+export function estadoRevision(o: {
+  l: { estado: EstadoLimpieza; limpiadoPor: string | null };
+  yo: string;
+  enLinea: boolean;
+  enEspera: boolean;
+}): { puede: boolean; bloqueo: BloqueoRevision | null; texto: string } {
+  if (o.enEspera) return { puede: false, bloqueo: "en-espera", texto: "Aprobada. Se guarda en unos segundos." };
+  if (o.l.estado !== "enviada") return { puede: false, bloqueo: "revisada", texto: "Esta limpieza ya no está por revisar." };
+  if (esPropia(o.l, o.yo)) return { puede: false, bloqueo: "propia", texto: "La limpiaste tú. La tiene que revisar otro administrador." };
+  if (!o.enLinea) return { puede: false, bloqueo: "sin-conexion", texto: "Sin conexión. Podrás revisarla cuando vuelva la red." };
+  return { puede: true, bloqueo: null, texto: "" };
+}
+
+/** El comentario de un rechazo vale si tiene algo más que espacios (la base de datos hace `btrim`). */
+export const comentarioValido = (texto: string) => texto.trim().length > 0;
+
+// ---------------------------------------------------------------------------
+// Historial de Limpieza (DISENO §6, TEXTOS §6)
+// ---------------------------------------------------------------------------
+// Los nombres de quien limpió y de quien revisó salen de `limpieza_eventos.autor`
+// (FICHA §6): así el empleado también los ve, aunque no pueda leer `perfiles`.
+
+export type AccionEvento = "enviada" | "aprobada" | "rechazada" | "reasignada";
+
+const ACCIONES: readonly AccionEvento[] = ["enviada", "aprobada", "rechazada", "reasignada"];
+
+export type Evento = { id: number; limpiezaId: string; accion: AccionEvento; autor: string; comentario: string; fecha: string };
+
+/** Fila de `limpieza_eventos` → evento. Una acción que la app no conoce no se enseña (null). */
+export function eventoDeFila(f: Tables<"limpieza_eventos">): Evento | null {
+  const accion = ACCIONES.find((a) => a === f.accion);
+  if (!accion) return null;
+  return { id: f.id, limpiezaId: f.limpieza_id, accion, autor: f.autor ?? "", comentario: f.comentario ?? "", fecha: f.fecha };
+}
+
+/** Un evento sin nombre (cuenta sin perfil): el mismo texto que el historial del almacén. */
+export const nombreAutorEvento = (autor: string) => autor.trim() || "Sin nombre";
+
+/** «hoy, 10:42» o «8 de diciembre, 10:42» (TEXTOS §0 y §6). */
+export function fechaYHora(iso: string, ahora: Date = new Date()): string {
+  const instante = new Date(iso);
+  const dia = diaEnAmsterdam(instante);
+  const hora = horaEnAmsterdam(instante);
+  if (dia === diaEnAmsterdam(ahora)) return `hoy, ${hora}`;
+  const f = aFecha(dia);
+  return `${f.getUTCDate()} de ${MESES[f.getUTCMonth()]}, ${hora}`;
+}
+
+/** Línea de un evento sin la acción (que va en su distintivo): «empleado · 8 de diciembre, 10:42». */
+export const lineaEvento = (e: Evento, ahora: Date = new Date()) => `${nombreAutorEvento(e.autor)} · ${fechaYHora(e.fecha, ahora)}`;
+
+/** «Enviada · empleado · 8 de diciembre, 10:42» (`limpieza.historial.evento`, para leerlo de una vez). */
+export const textoEvento = (e: Evento, ahora: Date = new Date()) => `${DISTINTIVOS[e.accion].nombre} · ${lineaEvento(e, ahora)}`;
+
+const porFecha = (a: Evento, b: Evento) => Date.parse(a.fecha) - Date.parse(b.fecha) || a.id - b.id;
+
+/**
+ * Lo que dice la fila de una limpieza en el historial:
+ * - `limpio`: el último envío (quién y cuándo).
+ * - `reviso`: la revisión que dio su estado actual (solo si está aprobada o rechazada).
+ *   Una rechazada que se volvió a enviar está «sin revisar»: su rechazo queda en los eventos.
+ * - `comentario`: el del rechazo, solo si sigue rechazada (lo demás, en los eventos).
+ * - `reasignada`: si alguna vez se reasignó (M5).
+ * - `eventos`: todos, del más antiguo al más reciente.
+ */
+export function resumenHistorial(l: { estado: EstadoLimpieza; comentario: string }, eventos: Evento[]) {
+  const ordenados = [...eventos].sort(porFecha);
+  const ultimo = (acciones: AccionEvento[]) => [...ordenados].reverse().find((e) => acciones.includes(e.accion)) ?? null;
+  const revisada = l.estado === "aprobada" || l.estado === "rechazada";
+  const reviso = revisada ? ultimo(["aprobada", "rechazada"]) : null;
+  const comentario = l.estado === "rechazada" ? (l.comentario.trim() || (reviso?.accion === "rechazada" ? reviso.comentario.trim() : "")) : "";
+  return {
+    eventos: ordenados,
+    limpio: ultimo(["enviada"]),
+    reviso,
+    sinRevisar: l.estado === "enviada",
+    comentario,
+    reasignada: ordenados.some((e) => e.accion === "reasignada"),
+  };
+}
+
+/** Distintivos de la fila del historial: los de su estado y, si se reasignó, «Reasignada». */
+export const distintivosHistorial = (l: { estado: EstadoLimpieza; semana: string }, reasignada: boolean, ahora: Date = new Date()): Distintivo[] => [
+  ...distintivosDe(l, ahora),
+  ...(reasignada ? (["reasignada"] as const) : []),
+];
+
+/** Limpiezas agrupadas por martes (h2 de cada grupo), del más reciente al más antiguo; dentro, por el orden de los coches. */
+export function agruparPorMartes(limpiezas: Limpieza[]): { semana: string; limpiezas: Limpieza[] }[] {
+  const grupos = new Map<string, Limpieza[]>();
+  for (const l of limpiezas) grupos.set(l.semana, [...(grupos.get(l.semana) ?? []), l]);
+  return [...grupos.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([semana, ls]) => ({ semana, limpiezas: [...ls].sort(porCoche) }));
+}
+
+// Meses del filtro. Una limpieza es del mes de su martes («AAAA-MM»).
+
+const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+export const mesDe = (dia: string) => dia.slice(0, 7);
+export const mesActual = (ahora: Date = new Date()) => mesDe(diaEnAmsterdam(ahora));
+
+/** Martes del mes: desde el día 1 (incluido) hasta el día 1 del mes siguiente (sin incluir). */
+export function rangoMes(mes: string): { desde: string; hasta: string } {
+  const [a, m] = mes.split("-").map(Number);
+  const siguiente = m === 12 ? `${a + 1}-01` : `${a}-${String(m + 1).padStart(2, "0")}`;
+  return { desde: `${mes}-01`, hasta: `${siguiente}-01` };
+}
+
+/** «Diciembre 2026» (`limpieza.historial.filtro.mes.valor`). */
+export function nombreMes(mes: string): string {
+  const [a, m] = mes.split("-").map(Number);
+  return `${conMayuscula(MESES[m - 1])} ${a}`;
+}
+
+/**
+ * Meses que ofrece el filtro: del actual hacia atrás hasta el de la primera limpieza.
+ * Sin limpiezas, solo el actual. `extra`: un mes que llega en la dirección y no está (se añade en su sitio).
+ */
+export function mesesHistorial(primeraSemana: string | null, ahora: Date = new Date(), extra?: string): string[] {
+  const actual = mesActual(ahora);
+  const desde = primeraSemana && mesDe(primeraSemana) < actual ? mesDe(primeraSemana) : actual;
+  const meses: string[] = [];
+  let [a, m] = actual.split("-").map(Number);
+  while (meses.length < 600) {
+    const mes = `${a}-${String(m).padStart(2, "0")}`;
+    meses.push(mes);
+    if (mes <= desde) break;
+    m -= 1;
+    if (m === 0) [a, m] = [a - 1, 12];
+  }
+  if (extra && MES.test(extra) && !meses.includes(extra)) return [...meses, extra].sort((x, y) => y.localeCompare(x));
+  return meses;
+}
+
+export type FiltrosHistorial = { coche: string | null; mes: string; estado: EstadoLimpieza | null };
+
+const ESTADOS: readonly EstadoLimpieza[] = ["pendiente", "enviada", "aprobada", "rechazada"];
+
+/** Filtros desde la dirección (`?coche=&mes=&estado=`). Lo que no vale se ignora; sin mes, el mes en curso. */
+export function leerFiltros(params: URLSearchParams, ahora: Date = new Date()): FiltrosHistorial {
+  const mes = params.get("mes") ?? "";
+  const estado = ESTADOS.find((e) => e === params.get("estado")) ?? null;
+  // Un id mal escrito daría error en la base de datos (la columna es uuid): se ignora
+  const coche = params.get("coche") ?? "";
+  return { coche: esUuid(coche) ? coche : null, mes: MES.test(mes) ? mes : mesActual(ahora), estado };
+}
+
+/** Filtros → dirección. Los que están como por defecto no se escriben. */
+export function aParams(f: FiltrosHistorial, ahora: Date = new Date()): URLSearchParams {
+  const p = new URLSearchParams();
+  if (f.coche) p.set("coche", f.coche);
+  if (f.mes !== mesActual(ahora)) p.set("mes", f.mes);
+  if (f.estado) p.set("estado", f.estado);
+  return p;
+}
+
+/** Si hay algún filtro distinto del de por defecto (para «Quitar filtros»). */
+export const hayFiltros = (f: FiltrosHistorial, ahora: Date = new Date()) => !!f.coche || !!f.estado || f.mes !== mesActual(ahora);
+
+/** Chips de estado (TEXTOS §6), en este orden. */
+export const CHIPS_ESTADO: { estado: EstadoLimpieza | null; nombre: string }[] = [
+  { estado: null, nombre: "Todos" },
+  { estado: "pendiente", nombre: "Pendientes" },
+  { estado: "enviada", nombre: "Enviadas" },
+  { estado: "aprobada", nombre: "Aprobadas" },
+  { estado: "rechazada", nombre: "Rechazadas" },
+];
+
+// ---------------------------------------------------------------------------
+// Reasignar una limpieza rechazada (M5, DISENO §12, TEXTOS §14)
+// ---------------------------------------------------------------------------
+// Lo decide `reasignar_limpieza()` en la base de datos; aquí solo se refleja para
+// enseñar el aviso y la lista de personas. El jefe (admin) puede leer `perfiles`
+// entero (política «Ver perfiles», con es_usuario()): id, nombre, rol y activo.
+
+export type Persona = { id: string; nombre: string; rol: string; activo: boolean };
+
+/** Puede hacer limpiezas: activa y con rol limpieza o admin. Igual que `persona_en_limpieza()`. */
+export const tieneAccesoLimpieza = (p: Persona | undefined) => !!p && p.activo && (p.rol === "admin" || p.rol === "limpieza");
+
+/**
+ * Se ofrece «Reasignar»: quien mira es admin, la limpieza está rechazada y quien la hizo
+ * ya no tiene acceso (baja, cambio de rol o cuenta borrada: sin perfil). Si la lista de
+ * personas aún no se ha leído, no se ofrece.
+ */
+export function sePuedeReasignar(l: { estado: EstadoLimpieza; limpiadoPor: string | null }, rol: string, personas: Persona[] | undefined) {
+  if (rol !== "admin" || l.estado !== "rechazada" || !l.limpiadoPor || !personas) return false;
+  return !tieneAccesoLimpieza(personas.find((p) => p.id === l.limpiadoPor));
+}
+
+/** A quién se puede reasignar: activa, con rol limpieza o admin, y que no sea quien la rechazó (ni quien la hizo). Por nombre. */
+export const candidatosReasignar = (l: { limpiadoPor: string | null; revisadoPor: string | null }, personas: Persona[]) =>
+  personas
+    .filter((p) => tieneAccesoLimpieza(p) && p.id !== l.revisadoPor && p.id !== l.limpiadoPor)
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+
+const NOMBRE_ROL: Record<string, string> = { admin: "Administrador", limpieza: "Limpieza" };
+
+/** Opción del selector: «Persona (Limpieza)» o, para quien mira, «Persona (tú)». */
+export const etiquetaPersona = (p: Persona, yo: string) => `${p.nombre} (${p.id === yo ? "tú" : (NOMBRE_ROL[p.rol] ?? p.rol)})`;
+
+/** Errores de reasignar tras los que la limpieza ya no es la que se veía: se cierra el diálogo y se relee. */
+export const reasignarCambioLaLimpieza = (codigo: CodigoError) => codigo === "no_existe" || codigo === "no_rechazada" || codigo === "autor_activo";
+
+// ---------------------------------------------------------------------------
 // Errores: la app no enseña nunca el texto de la base de datos (TEXTOS §8)
 // ---------------------------------------------------------------------------
 
 export type CodigoError =
   | "sin_permiso"
   | "ya_revisada"
+  | "reenviada"
   | "no_pendiente"
   | "no_suya"
   | "no_existe"
@@ -319,6 +637,7 @@ export type CodigoError =
 export const MENSAJES: Record<CodigoError, string> = {
   sin_permiso: "No tienes permiso para hacer esto. Si crees que es un error, habla con el jefe.",
   ya_revisada: "Otro administrador ya la ha revisado. La lista se ha actualizado.",
+  reenviada: "La limpieza se ha vuelto a enviar. Revísala otra vez.",
   no_pendiente: "Esta limpieza ya no se puede enviar. La lista se ha actualizado.",
   no_suya: "Esta limpieza la ha hecho otra persona. Si esa persona ya no está, pide al jefe que te la reasigne.",
   no_existe: "Esta limpieza ya no existe. La lista se ha actualizado.",
@@ -394,15 +713,20 @@ export const quedaPorReintentar = (codigo: CodigoError | undefined, intentos: nu
  * La RLS no dice por qué niega algo (42501, 403 de Storage o 0 filas): se vuelve a
  * leer la limpieza y se elige el motivo (TEXTOS §8, nota 1). En la ficha:
  * `no_suya` si la hizo otra persona y `no_pendiente` si ya no está pendiente ni
- * rechazada. En la revisión (fase 5): `ya_revisada` si ya no está enviada.
+ * rechazada. En la revisión (fase 5): `ya_revisada` si ya no está enviada y
+ * `reenviada` si sigue enviada pero no es el envío que se estaba mirando (`vista`).
  */
 export function motivoSinPermiso(
-  l: { estado: EstadoLimpieza; limpiadoPor: string | null } | null,
+  l: { estado: EstadoLimpieza; limpiadoPor: string | null; limpiadoEn?: string | null } | null,
   yo: string,
   donde: "ficha" | "revision",
+  vista?: { limpiadoEn: string | null },
 ): CodigoError {
   if (!l) return "sin_permiso";
-  if (donde === "revision") return l.estado !== "enviada" ? "ya_revisada" : "sin_permiso";
+  if (donde === "revision") {
+    if (l.estado !== "enviada") return "ya_revisada";
+    return vista && l.limpiadoEn !== vista.limpiadoEn ? "reenviada" : "sin_permiso";
+  }
   if (!esSuya(l, yo)) return "no_suya";
   if (l.estado !== "pendiente" && l.estado !== "rechazada") return "no_pendiente";
   return "sin_permiso";

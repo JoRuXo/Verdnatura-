@@ -15,7 +15,7 @@ Los martes, el empleado de limpieza limpia los coches eléctricos y lo demuestra
 | 2 | Base de datos: rol `limpieza`, tablas, reglas en triggers, RLS, bucket `fotos-limpieza`, semana de los martes | Hecha (ver abajo) |
 | 3 | Acceso y navegación: rol en la app, ruta `/limpieza`, el rol `limpieza` solo ve Limpieza Código hecho y revisado (2026-12-09), con D7 a D10 en toda la app. Apartado apagado (`FUNCIONES.limpieza = false`) hasta la fase 4. Falta recorrerla en el navegador con cuentas de prueba |
 | 4 | Flujo del empleado en el móvil: Esta semana, ficha del coche, fotos y envío | Código hecho y revisado (2026-12-09), con accesibilidad auditada. Apartado apagado. Falta el recorrido en el navegador (4.4) con las cuentas de prueba |
-| 5 | Revisión del jefe, contador, historial y gestión de coches y puntos | Pendiente |
+| 5 | Revisión del jefe, contador, historial y gestión de coches y puntos | Código hecho y revisado (2026-12-14), con reasignar (M5). Apartado apagado. Falta el recorrido en el navegador (5.5) con las cuentas de prueba |
 | 6 | Informe Excel mensual y borrado de fotos a los 90 días | Pendiente |
 | 7 | Coches en 3D dentro de Limpieza | Cuando lleguen las fotos |
 

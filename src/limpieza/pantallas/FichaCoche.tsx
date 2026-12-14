@@ -34,6 +34,7 @@ import {
   type Resultado,
 } from "../modelo";
 import { urlFotoLimpieza } from "../fotos";
+import { avisoArriba } from "../avisos";
 import {
   hayCambiosSinGuardar,
   hayGuardadosEnCurso,
@@ -42,11 +43,15 @@ import {
   useEnviar,
   useFicha,
   useOperaciones,
+  useReasignable,
   type Operacion,
 } from "../useLimpieza";
-import { AvisoError, BandaSinConexion, Cargando, Distintivos } from "./comunes";
+import { AvisoError, BandaSinConexion, Cargando, Distintivos, EnlaceVolver, FotoQueNoCarga } from "./comunes";
+import { useEstadoFotos, useFocoEnFoto, type Fotos } from "./useEstadoFotos";
 import { ESPACIO_DURO } from "./anuncios";
 import type { VueltaASemana } from "./EstaSemana";
+import type { IdaDesdeHistorial, VueltaAHistorial } from "./Historial";
+import { AvisoReasignar } from "./Reasignar";
 
 // Ficha del coche (/limpieza/ficha/:limpiezaId): completar los puntos y «Marcar como limpio».
 // Diseño en docs/limpieza/DISENO.md §3 y §11; textos en TEXTOS.md §4, §8, §9 y §10.
@@ -54,8 +59,14 @@ import type { VueltaASemana } from "./EstaSemana";
 
 const ID_FALTA = "limpieza-falta";
 
-/** «‹ Esta semana»: lleva el id para que el foco vuelva a la fila de este coche. */
-function Volver({ limpiezaId }: { limpiezaId: string }) {
+/**
+ * «‹ Esta semana»: lleva el id para que el foco vuelva a la fila de este coche. Si se
+ * llegó desde el historial, «‹ Historial», con sus filtros (DISENO §6).
+ */
+function Volver({ limpiezaId, historial }: { limpiezaId: string; historial?: string }) {
+  if (historial !== undefined) {
+    return <EnlaceVolver a={`/limpieza/historial${historial}`} destino="Historial" state={{ desde: limpiezaId } satisfies VueltaAHistorial} />;
+  }
   return (
     <Link
       to="/limpieza"
@@ -121,6 +132,7 @@ type PropsPunto = {
   punto: Punto;
   resultado: Resultado | undefined;
   op: Operacion | undefined;
+  fotos: Fotos;
   editable: boolean;
   onMarcar: (hecho: boolean) => void;
   onFoto: (archivo: File) => void;
@@ -163,12 +175,16 @@ function PuntoCasilla({ punto, resultado, op, editable, onMarcar, onReintentar }
 }
 
 /** Punto que pide foto: la foto lo marca, no hay casilla aparte (DISENO §3.2). */
-function PuntoFoto({ punto, resultado, op, editable, onFoto, onReintentar, onAmpliar }: PropsPunto) {
+function PuntoFoto({ punto, resultado, op, fotos, editable, onFoto, onReintentar, onAmpliar }: PropsPunto) {
   const camara = useRef<HTMLInputElement>(null);
   const opFoto = op?.tipo === "foto" ? op : null;
   const ruta = resultado?.hecho ? resultado.rutaFoto : null;
   const url = ruta ? urlFotoLimpieza(ruta) : "";
   const hecho = !!ruta;
+  // Con una foto nueva en curso se ve esa: la guardada no importa
+  const carga = ruta && !opFoto ? fotos.estadoDe(ruta) : null;
+  const sinCargar = carga === "error" || carga === "pidiendo";
+  const botonFoto = useFocoEnFoto(carga);
 
   const botonCamara = editable && (
     <Button
@@ -191,22 +207,27 @@ function PuntoFoto({ punto, resultado, op, editable, onFoto, onReintentar, onAmp
         <img src={opFoto.vista} alt="" width={64} height={64} className={cn("h-full w-full object-contain", opFoto.estado === "subiendo" && "opacity-60")} />
       </span>
     );
-  } else if (hecho && url) {
+  } else if (ruta && !sinCargar) {
     miniatura = (
       <button
+        ref={botonFoto}
         type="button"
         onClick={(e) => onAmpliar(ruta, e.currentTarget)}
         aria-label={`Ampliar la foto de ${punto.nombre}`}
         className="h-16 w-16 shrink-0 cursor-zoom-in overflow-hidden rounded-md border bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
       >
-        <img src={url} alt={`Foto de ${punto.nombre}`} width={64} height={64} className="h-full w-full object-contain" />
+        <img src={url} alt={`Foto de ${punto.nombre}`} width={64} height={64} onLoad={() => fotos.poner(ruta, "cargada")} onError={() => fotos.poner(ruta, "error")} className="h-full w-full object-contain" />
       </button>
     );
   } else if (hecho || (!editable && resultado?.hecho)) {
-    // Sin enlace firmado o foto borrada a los 90 días (fase 6)
+    // Foto que no carga (o sin enlace firmado) o foto borrada a los 90 días (fase 6)
     miniatura = (
       <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-md border-2 border-dashed text-muted-foreground">
-        <ImageOff className="h-4 w-4" aria-hidden="true" />
+        {carga === "pidiendo" ? (
+          <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+        ) : (
+          <ImageOff className="h-4 w-4" aria-hidden="true" />
+        )}
       </span>
     );
   }
@@ -218,6 +239,8 @@ function PuntoFoto({ punto, resultado, op, editable, onFoto, onReintentar, onAmp
         <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> Subiendo foto…
       </p>
     );
+  } else if (sinCargar) {
+    linea = <p className="text-sm text-muted-foreground">{carga === "pidiendo" ? "Cargando…" : "No se ha podido cargar la foto."}</p>;
   } else if (!hecho && !editable && resultado?.hecho) {
     linea = <p className="text-sm text-muted-foreground">Foto borrada a los 90 días</p>;
   } else if (!hecho) {
@@ -234,6 +257,18 @@ function PuntoFoto({ punto, resultado, op, editable, onFoto, onReintentar, onAmp
         <p className="font-medium">{punto.nombre}</p>
         {linea}
       </div>
+      {ruta && sinCargar && (
+        <Button
+          variant="outline"
+          size="lg"
+          className="basis-full aria-disabled:pointer-events-none aria-disabled:opacity-50 sm:basis-auto"
+          onClick={() => void fotos.reintentar(ruta)}
+          aria-disabled={carga === "pidiendo" || undefined}
+          aria-label={`Reintentar la foto de ${punto.nombre}`}
+        >
+          Reintentar
+        </Button>
+      )}
       {/* «Hacer foto» o «Repetir foto» siempre a mano, también tras un fallo: se puede hacer otra */}
       {botonCamara}
       {fallo && (
@@ -269,10 +304,12 @@ const FichaCoche = () => {
   const enviar = useEnviar(yo.id);
   const navigate = useNavigate();
   const location = useLocation();
+  const historial = (location.state as IdaDesdeHistorial | null)?.historial;
   const h1 = useRef<HTMLHeadingElement>(null);
   const [enviando, setEnviando] = useState(false);
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
   const [anuncio, setAnuncio] = useState("");
+  const fotos = useEstadoFotos();
   const [fotoGrande, setFotoGrande] = useState<{ punto: string; ruta: string } | null>(null);
   const origenFoto = useRef<HTMLElement | null>(null);
   const [salida, setSalida] = useState<string | null>(null);
@@ -282,6 +319,8 @@ const FichaCoche = () => {
   const l = datos?.limpieza;
   const puntos = useMemo(() => datos?.puntos ?? [], [datos]);
   const editable = !!l && sePuedeEditar(l, yo.id);
+  // M5: el jefe puede reasignar una rechazada cuyo autor ya no tiene acceso
+  const { reasignable, personas } = useReasignable(l, yo);
 
   // Lo que se ve: lo guardado y, encima, las casillas que se están guardando.
   // Si un guardado falla, el punto vuelve a su estado anterior (DISENO §3.4).
@@ -394,7 +433,7 @@ const FichaCoche = () => {
     setErrorEnvio(null);
     try {
       await enviar(l.id);
-      toast.success(`${l.coche.nombre} enviado al jefe`);
+      toast.success(`${l.coche.nombre} enviado al jefe`, avisoArriba());
       navigate("/limpieza", { state: { enviada: l.id } satisfies VueltaASemana });
     } catch (e) {
       // Lo hecho no se toca: solo se relee para enseñar lo que hay en la base de datos
@@ -415,7 +454,7 @@ const FichaCoche = () => {
         <Cargando />
       </>
     );
-  } else if (ficha.isError) {
+  } else if (ficha.isError && ficha.data === undefined) {
     contenido = (
       <>
         <h1 ref={h1} tabIndex={-1} className="text-2xl font-bold focus:outline-none">
@@ -471,7 +510,8 @@ const FichaCoche = () => {
             <p>Aprobada por el jefe{l.revisadoEn ? ` ${cuandoConDia(l.revisadoEn)}` : ""}.</p>
           </Banda>
         )}
-        {abierta && !suya && (
+        {abierta && !suya && reasignable && <AvisoReasignar limpieza={l} personas={personas} yo={yo.id} onTerminar={() => h1.current?.focus()} />}
+        {abierta && !suya && !reasignable && (
           <Banda tono="neutra" icono={Lock}>
             <p>La limpió otra persona. No puedes cambiarla desde aquí.</p>
           </Banda>
@@ -491,6 +531,7 @@ const FichaCoche = () => {
                 punto: p,
                 resultado: porPunto.get(p.id),
                 op: ops.get(p.id),
+                fotos,
                 editable,
                 onMarcar: (hecho) => alMarcar(p, hecho),
                 onFoto: (archivo) => alFoto(p, archivo),
@@ -521,10 +562,11 @@ const FichaCoche = () => {
         className={cn("mx-auto max-w-3xl space-y-5 px-4 py-5 sm:py-6", conPie && "pb-[var(--alto-pie,8rem)] sm:pb-[var(--alto-pie,8rem)]")}
         style={conPie && altoPie > 0 ? ({ "--alto-pie": `${altoPie + 24}px` } as React.CSSProperties) : undefined}
       >
+        <Volver limpiezaId={limpiezaId} historial={historial} />
+        {/* Detrás del primer bloque: delante, `space-y-5` le pondría 20 px de más por arriba */}
         <p aria-live="polite" className="sr-only">
           {anuncio}
         </p>
-        <Volver limpiezaId={limpiezaId} />
         {contenido}
       </main>
 
@@ -533,7 +575,7 @@ const FichaCoche = () => {
           ref={pie}
           className="fixed inset-x-0 bottom-0 z-20 border-t bg-card pb-[max(env(safe-area-inset-bottom),12px)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
         >
-          <div className="mx-auto w-full max-w-3xl space-y-2 px-5 pt-3">
+          <div className="mx-auto w-full max-w-3xl space-y-2 px-4 pt-3">
             {errorEnvio && (
               <p role="alert" className="rounded-lg border border-peligro-borde bg-peligro-suave px-3 py-2 text-sm text-peligro-texto">
                 {errorEnvio}
@@ -572,10 +614,9 @@ const FichaCoche = () => {
         <DialogContent
           aria-describedby={undefined}
           onCloseAutoFocus={(e) => {
-            if (origenFoto.current?.isConnected) {
-              e.preventDefault();
-              origenFoto.current.focus();
-            }
+            // Si la miniatura ya no está (la foto no ha cargado), al título
+            e.preventDefault();
+            (origenFoto.current?.isConnected ? origenFoto.current : h1.current)?.focus();
           }}
           className="flex max-h-[92dvh] w-[calc(100vw-1rem)] max-w-3xl flex-col gap-0 overflow-hidden overscroll-contain rounded-xl p-0 sm:max-h-[88dvh] [&>button:last-child]:right-3 [&>button:last-child]:top-3"
         >
@@ -583,8 +624,16 @@ const FichaCoche = () => {
             <DialogTitle className="pr-14 text-xl font-semibold">{fotoGrande?.punto}</DialogTitle>
           </header>
           <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-white">
-            {fotoGrande && urlFotoLimpieza(fotoGrande.ruta) ? (
+            {fotoGrande && ["error", "pidiendo"].includes(fotos.estadoDe(fotoGrande.ruta)) ? (
+              <FotoQueNoCarga
+                className="m-4 w-full"
+                pidiendo={fotos.estadoDe(fotoGrande.ruta) === "pidiendo"}
+                punto={fotoGrande.punto}
+                onReintentar={() => void fotos.reintentar(fotoGrande.ruta)}
+              />
+            ) : fotoGrande ? (
               <img
+                onError={() => fotos.poner(fotoGrande.ruta, "error")}
                 src={urlFotoLimpieza(fotoGrande.ruta)}
                 alt={l ? `${fotoGrande.punto}, ${l.coche.nombre}, ${fechaLarga(l.semana)}` : fotoGrande.punto}
                 // Reserva el hueco mientras carga (las fotos salen a 1600 px y 4:3 del móvil, DISENO §11.6);
@@ -593,11 +642,7 @@ const FichaCoche = () => {
                 height={1200}
                 className="h-auto max-h-[70dvh] w-full object-contain"
               />
-            ) : (
-              <p className="flex items-center gap-2 p-8 text-sm text-muted-foreground">
-                <ImageOff className="h-8 w-8" aria-hidden="true" /> No se ha podido cargar la foto.
-              </p>
-            )}
+            ) : null}
           </div>
         </DialogContent>
       </Dialog>
@@ -622,7 +667,11 @@ const FichaCoche = () => {
               onClick={() => {
                 const destino = salida;
                 setSalida(null);
-                if (destino) navigate(destino, destino === "/limpieza" ? { state: { desde: limpiezaId } satisfies VueltaASemana } : undefined);
+                if (!destino) return;
+                // Al volver a Esta semana o al historial, el foco vuelve a la fila de este coche
+                if (destino === "/limpieza") navigate(destino, { state: { desde: limpiezaId } satisfies VueltaASemana });
+                else if (destino.startsWith("/limpieza/historial")) navigate(destino, { state: { desde: limpiezaId } satisfies VueltaAHistorial });
+                else navigate(destino);
               }}
             >
               Salir sin guardar

@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { aRol, type Rol } from "./acceso";
+import { terminarAntesDeSalir } from "./antesDeSalir";
 
 // Quién ha entrado en la app. Cada persona tiene su usuario (correo y
 // contraseña de Supabase Auth) y un perfil con su nombre, que es el que apunta
@@ -97,6 +98,8 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   }, []);
 
   const salir = useCallback(async () => {
+    // Lo que esté a medio guardar (p. ej. una aprobación de Limpieza), con un tope de tiempo
+    await terminarAntesDeSalir();
     await supabase.auth.signOut();
   }, []);
 

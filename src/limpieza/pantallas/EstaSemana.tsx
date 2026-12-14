@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Car, ChevronRight } from "lucide-react";
+import { Car, ChevronRight, ClipboardCheck, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -15,10 +15,12 @@ import {
   progreso,
   puntosDe,
   semanaActual,
+  textoPorRevisar,
   type Limpieza,
   type Punto,
 } from "../modelo";
 import { useEnLinea, usePrepararSemana, useSemana } from "../useLimpieza";
+import { usePorRevisar } from "../contador";
 import { AvisoAtencion, AvisoError, BandaSinConexion, Cargando, Distintivos, Vacio } from "./comunes";
 import { ESPACIO_DURO } from "./anuncios";
 
@@ -86,7 +88,9 @@ function Grupo({ titulo, children }: { titulo: string; children: React.ReactNode
 }
 
 const EstaSemana = () => {
-  const { rol } = usePerfil();
+  const { id: yo, rol } = usePerfil();
+  const admin = rol === "admin";
+  const porRevisar = usePorRevisar(yo, admin);
   const semana = useSemana();
   const preparar = usePrepararSemana();
   const enLinea = useEnLinea();
@@ -150,7 +154,16 @@ const EstaSemana = () => {
   } else if (!hayFilas && datos.cochesActivos === 0) {
     contenido = (
       <Vacio titulo="Todavía no hay coches">
-        <p className="text-sm">{rol === "admin" ? "Da de alta los coches para empezar a limpiar." : "Los da de alta el jefe."}</p>
+        <p className="text-sm">{admin ? "Da de alta los coches para empezar a limpiar." : "Los da de alta el jefe."}</p>
+        {/* Solo el jefe: lleva a Gestión con el alta de coche abierta (DISENO §2.2) */}
+        {admin && (
+          <Button asChild className="mt-4 gap-2">
+            <Link to="/limpieza/gestion?alta=coche">
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Añadir coche
+            </Link>
+          </Button>
+        )}
       </Vacio>
     );
   } else if (!hayFilas && (preparar.isPending || preparar.isFetching)) {
@@ -222,16 +235,28 @@ const EstaSemana = () => {
     <>
       <BandaSinConexion visible={!enLinea}>Sin conexión. Lo que ves puede no estar al día.</BandaSinConexion>
       <main className="mx-auto max-w-3xl space-y-5 px-4 py-5 sm:py-6">
-        <p aria-live="polite" className="sr-only">
-          {anuncio}
-        </p>
         <div className="space-y-1">
           <h1 ref={h1} tabIndex={-1} className="text-2xl font-bold focus:outline-none">
             {titulo}
           </h1>
           {resumen && <p className="text-sm text-muted-foreground">{resumen}</p>}
         </div>
+        {/* Detrás del primer bloque: delante, `space-y-5` le pondría 20 px de más por arriba */}
+        <p aria-live="polite" className="sr-only">
+          {anuncio}
+        </p>
         {grupos && grupos.total > 0 && <Progress value={(grupos.limpios / grupos.total) * 100} aria-label={resumen} />}
+        {/* Solo el jefe, si hay: «3 limpiezas por revisar → Ir a revisar» (DISENO §2.1 y §11.5; sin pastilla, el número va en el texto) */}
+        {porRevisar > 0 && (
+          <Link
+            to="/limpieza/revisar"
+            className="group flex w-full items-center gap-3 rounded-xl border bg-muted/40 p-3 text-left text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          >
+            <ClipboardCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="flex-1">{textoPorRevisar(porRevisar)}</span>{" "}
+            <span className="font-semibold underline-offset-2 group-hover:underline">Ir a revisar</span>
+          </Link>
+        )}
         {contenido}
       </main>
     </>

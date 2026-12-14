@@ -25,14 +25,22 @@ export const olvidarFotosFirmadas = () => firmadas.clear();
 /** Enlace para ver una foto ("" si aún no se ha pedido o no se ha podido firmar). */
 export const urlFotoLimpieza = (ruta: string) => firmadas.get(ruta)?.url ?? "";
 
-/** Pide los enlaces de las fotos que aún no lo tienen o están a punto de caducar. */
-export async function firmarFotosLimpieza(rutas: string[]) {
+/**
+ * Pide los enlaces de las fotos que aún no lo tienen o están a punto de caducar.
+ * `otraVez`: los pide aunque haya uno guardado (una foto que no ha cargado: «Reintentar»).
+ */
+export async function firmarFotosLimpieza(rutas: string[], { otraVez = false } = {}) {
   const ahora = Date.now();
-  const faltan = [...new Set(rutas.filter(Boolean))].filter((r) => (firmadas.get(r)?.hasta ?? 0) < ahora + MARGEN_MS);
+  const faltan = [...new Set(rutas.filter(Boolean))].filter((r) => otraVez || (firmadas.get(r)?.hasta ?? 0) < ahora + MARGEN_MS);
   for (let i = 0; i < faltan.length; i += 100) {
     const { data, error } = await supabase.storage.from(BUCKET_FOTOS_LIMPIEZA).createSignedUrls(faltan.slice(i, i + 100), VALIDEZ_S);
     if (error) throw error;
-    for (const d of data) if (d.path && d.signedUrl) firmadas.set(d.path, { url: d.signedUrl, hasta: ahora + VALIDEZ_S * 1000 });
+    for (const d of data) {
+      if (!d.path) continue;
+      if (d.signedUrl) firmadas.set(d.path, { url: d.signedUrl, hasta: ahora + VALIDEZ_S * 1000 });
+      // Sin enlace nuevo, el de antes no se queda: es el que no ha cargado o está a punto de caducar
+      else firmadas.delete(d.path);
+    }
   }
 }
 

@@ -520,6 +520,16 @@ describe("puntos de limpieza", () => {
     expect(bd.escrituras).toEqual([{ tabla: "limpieza_puntos", op: "update", datos: { pide_foto: true }, filtros: ["id=p-asientos"] }]);
   });
 
+  it("los interruptores «Pide foto» tienen 44 px de objetivo táctil, en la fila y en el diálogo", async () => {
+    // Sin maquetación en jsdom: 20 px por dentro del borde + 12 arriba y 12 abajo = 44
+    const objetivo = ["h-6", "relative", "after:absolute", "after:-inset-x-0.5", "after:-inset-y-3"];
+    abrir("/limpieza/gestion/puntos");
+    expect(await screen.findByRole("switch", { name: "Asientos Pide foto" })).toHaveClass(...objetivo);
+    fireEvent.click(screen.getByRole("button", { name: "Añadir punto" }));
+    const dialogo = await screen.findByRole("dialog", { name: "Añadir punto" });
+    expect(within(dialogo).getByRole("switch", { name: "Pide foto" })).toHaveClass(...objetivo);
+  });
+
   it("si «Pide foto» no se guarda ni se puede releer, el interruptor vuelve a como estaba", async () => {
     abrir("/limpieza/gestion/puntos");
     const interruptor = await screen.findByRole("switch", { name: "Asientos Pide foto" });

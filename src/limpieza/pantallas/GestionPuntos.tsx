@@ -40,6 +40,8 @@ const ANADIR = "[data-anadir]";
 const opciones = (id: string) => `[data-opciones="${id}"]`;
 /** Valor del selector para los puntos comunes (los coches van por su id). */
 const COMUNES = "comunes";
+/** El interruptor se ve igual (24 px de alto); el `after` alarga su objetivo táctil a 44 × 44 px, contando el borde de 2 px. */
+const OBJETIVO_44 = "relative after:absolute after:-inset-x-0.5 after:-inset-y-3";
 
 const conPunto = (p: Punto) => (d: DatosGestion) => ({ ...d, puntos: [...d.puntos.filter((x) => x.id !== p.id), p].sort(porOrden) });
 
@@ -160,7 +162,7 @@ function DialogoPunto({
                 El empleado tiene que hacer una foto para marcar este punto.
               </p>
             </div>
-            <Switch id="punto-foto" checked={pideFoto} onCheckedChange={setPideFoto} aria-describedby="punto-foto-ayuda" className="mt-1" />
+            <Switch id="punto-foto" checked={pideFoto} onCheckedChange={setPideFoto} aria-describedby="punto-foto-ayuda" className={cn("mt-1", OBJETIVO_44)} />
           </div>
 
           {punto ? (
@@ -240,7 +242,7 @@ function FilaPunto({
           {p.nombre}
         </p>
         {p.activo ? (
-          // «Pide foto» se guarda al momento (DISENO §7.2); toda la etiqueta es el objetivo táctil
+          // «Pide foto» se guarda al momento (DISENO §7.2); la etiqueta también lo cambia
           <label className="inline-flex min-h-11 cursor-pointer items-center gap-3 text-sm text-muted-foreground">
             <span id={`pide-foto-${p.id}`}>Pide foto</span>
             <Switch
@@ -249,7 +251,7 @@ function FilaPunto({
               aria-labelledby={`punto-${p.id} pide-foto-${p.id}`}
               aria-disabled={noFoto || undefined}
               aria-busy={guardandoFoto || undefined}
-              className={DESACTIVADO}
+              className={cn(DESACTIVADO, OBJETIVO_44)}
             />
           </label>
         ) : (

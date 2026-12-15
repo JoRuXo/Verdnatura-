@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { BrowserRouter, MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import type { Rol } from "@/auth/acceso";
 
 // Esta semana y la ficha del coche con una base de datos simulada y datos
@@ -228,16 +228,22 @@ function Donde() {
   return <output data-testid="ruta">{useLocation().pathname}</output>;
 }
 
-const abrir = (ruta: string) => {
+const abrir = (ruta: string, { navegador = false } = {}) => {
   cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const app = (
+    <>
+      <Routes>
+        <Route path="/limpieza/*" element={<PaginaLimpieza />} />
+        <Route path="/" element={<h1>Almacén</h1>} />
+      </Routes>
+      <Donde />
+    </>
+  );
+  // `navegador`: con la dirección y el historial de verdad, como en la app
+  if (navegador) window.history.pushState(null, "", ruta);
   return render(
     <QueryClientProvider client={cliente}>
-      <MemoryRouter initialEntries={[ruta]}>
-        <Routes>
-          <Route path="/limpieza/*" element={<PaginaLimpieza />} />
-        </Routes>
-        <Donde />
-      </MemoryRouter>
+      {navegador ? <BrowserRouter>{app}</BrowserRouter> : <MemoryRouter initialEntries={[ruta]}>{app}</MemoryRouter>}
     </QueryClientProvider>,
   );
 };
@@ -868,7 +874,7 @@ describe("revisión de un coche", () => {
     await waitFor(() => expect(toast.dismiss).toHaveBeenCalledWith("aviso"));
   });
 
-  it("«Deshacer» cancela la aprobación: no se escribe nada y vuelve a la cola", async () => {
+  it("«Deshacer» cancela la aprobación: no se escribe nada y se vuelve a ese coche, con el foco en su título", async () => {
     ESPERA_APROBAR.ms = 300;
     abrir(`/limpieza/revisar/${id(1)}`);
     await screen.findByRole("heading", { level: 1, name: "Coche 1" });
@@ -876,8 +882,11 @@ describe("revisión de un coche", () => {
     const { action } = toast.success.mock.calls[0][1] as { action: { onClick: () => void } };
     act(() => action.onClick());
     expect(toast).toHaveBeenCalledWith("Aprobación cancelada. Coche 1 sigue por revisar.", expect.anything());
-    await screen.findByRole("heading", { level: 1, name: "Coche 2" });
-    expect(await screen.findByText("2 de 3")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Coche 1" })).toHaveFocus();
+    expect(screen.getByTestId("ruta")).toHaveTextContent(`/limpieza/revisar/${id(1)}`);
+    expect(await screen.findByText("1 de 3")).toBeInTheDocument();
+    expect(aprobar()).toBeEnabled();
+    expect(rechazar()).toBeEnabled();
     await act(() => new Promise((r) => setTimeout(r, 500)));
     expect(bd.escrituras.filter((e) => e.tabla === "limpiezas")).toEqual([]);
   });
@@ -1010,6 +1019,69 @@ describe("revisión de un coche", () => {
 
   const deLimpiezas = () => bd.escrituras.filter((e) => e.tabla === "limpiezas");
   const botonDeshacer = () => (toast.success.mock.calls[0][1] as { action: { onClick: () => void } }).action;
+  /** Aprueba el coche que se ve y espera a que salga el siguiente; devuelve su «Deshacer». */
+  const aprobarYSeguir = async (n: number, siguiente: string) => {
+    await screen.findByRole("heading", { level: 1, name: `Coche ${n}` });
+    await waitFor(() => expect(screen.getByText(/^\d+ de \d+$/)).toBeInTheDocument());
+    fireEvent.click(aprobar());
+    await screen.findByRole("heading", { level: 1, name: siguiente });
+    const { action } = toast.success.mock.lastCall![1] as { action: { onClick: () => void } };
+    return () => act(() => action.onClick());
+  };
+  const enCoche = async (n: number) => {
+    expect(await screen.findByRole("heading", { level: 1, name: `Coche ${n}` })).toHaveFocus();
+    expect(screen.getByTestId("ruta")).toHaveTextContent(`/limpieza/revisar/${id(n)}`);
+    expect(aprobar()).toBeEnabled();
+  };
+
+  it("«Deshacer» desde el coche siguiente lo sustituye en el historial del navegador: atrás no vuelve a él", async () => {
+    abrir("/limpieza/revisar", { navegador: true });
+    fireEvent.click(await screen.findByRole("link", { name: /^Coche 1,/ }));
+    const deshacer = await aprobarYSeguir(1, "Coche 2");
+    const entradas = window.history.length;
+    deshacer();
+    await enCoche(1);
+    expect(window.history.length).toBe(entradas);
+    act(() => window.history.back());
+    expect(await screen.findByRole("heading", { level: 1, name: "Por revisar (3)" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["la cola", "/limpieza/revisar", "Por revisar (2)"],
+    ["el almacén", "/", "Almacén"],
+  ])("«Deshacer» desde %s también vuelve al coche, y atrás lleva a donde se estaba", async (_, ruta, titulo) => {
+    abrir(`/limpieza/revisar/${id(1)}`, { navegador: true });
+    const deshacer = await aprobarYSeguir(1, "Coche 2");
+    act(() => irA(ruta));
+    await screen.findByRole("heading", { level: 1, name: titulo });
+    deshacer();
+    await enCoche(1);
+    act(() => window.history.back());
+    await waitFor(() => expect(window.location.pathname).toBe(ruta));
+  });
+
+  it("«Deshacer» cuando ya se está en ese coche no repite la dirección en el historial", async () => {
+    abrir(`/limpieza/revisar/${id(1)}`, { navegador: true });
+    const deshacer = await aprobarYSeguir(1, "Coche 2");
+    act(() => irA(`/limpieza/revisar/${id(1)}`));
+    expect(await screen.findByText("Aprobada. Se guarda en unos segundos.")).toBeInTheDocument();
+    const entradas = window.history.length;
+    deshacer();
+    await enCoche(1);
+    expect(window.history.length).toBe(entradas);
+  });
+
+  it("con varias aprobaciones en espera, cada «Deshacer» lleva a su coche", async () => {
+    abrir(`/limpieza/revisar/${id(1)}`, { navegador: true });
+    const deshacer1 = await aprobarYSeguir(1, "Coche 2");
+    const deshacer2 = await aprobarYSeguir(2, "Coche 3");
+    deshacer1();
+    await enCoche(1);
+    deshacer2();
+    await enCoche(2);
+    expect(await screen.findByText("2 de 3")).toBeInTheDocument();
+  });
+
   const ocultar = (estado: "hidden" | "visible") => {
     const visto = vi.spyOn(document, "visibilityState", "get").mockReturnValue(estado);
     act(() => void document.dispatchEvent(new Event("visibilitychange")));
@@ -1025,6 +1097,8 @@ describe("revisión de un coche", () => {
     await waitFor(() => expect(deLimpiezas()).toHaveLength(1));
     act(() => botonDeshacer().onClick());
     expect(toast).not.toHaveBeenCalled();
+    // Ni se vuelve al coche: no se ha cancelado nada
+    expect(screen.getByTestId("ruta")).toHaveTextContent(`/limpieza/revisar/${id(2)}`);
     expect(await screen.findByText("1 de 2")).toBeInTheDocument();
     await act(async () => bd.liberar.splice(0).forEach((f) => f()));
     await waitFor(() => expect(bd.limpiezas[0].estado).toBe("aprobada"));

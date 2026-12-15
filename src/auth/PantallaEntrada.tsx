@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Eye, EyeOff, Loader2, LogOut } from "lucide-react";
+import { Eye, EyeOff, Loader2, LogOut, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -160,6 +160,69 @@ function SinAcceso({ email }: { email: string }) {
   );
 }
 
+/** Hay una sesión guardada, pero no se ha podido comprobar (casi siempre, por falta de cobertura). */
+function SinComprobar({ red }: { red: boolean }) {
+  const { reintentar, salir } = useSesion();
+  const [probando, setProbando] = useState(false);
+  const [fallos, setFallos] = useState(0);
+  const titulo = useRef<HTMLHeadingElement>(null);
+  const montada = useRef(true);
+  useEffect(() => {
+    montada.current = true;
+    titulo.current?.focus();
+    return () => {
+      montada.current = false;
+    };
+  }, []);
+
+  const probar = async () => {
+    if (probando) return;
+    setProbando(true);
+    await reintentar();
+    // Si ha ido bien, esta pantalla ya no está
+    if (!montada.current) return;
+    setProbando(false);
+    setFallos((n) => n + 1);
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="space-y-1.5">
+        <h1 ref={titulo} tabIndex={-1} className="text-2xl font-semibold focus:outline-none">
+          {red ? "No hay conexión" : "No se ha podido abrir la app"}
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          {red
+            ? "Comprueba que tienes internet y vuelve a probar. No hace falta que entres otra vez."
+            : "Ha fallado la comprobación de tu usuario. Vuelve a probar en un momento."}
+        </p>
+      </div>
+      <div role="status">
+        {!probando && fallos > 0 && (
+          <p className="rounded-lg border border-peligro-borde bg-peligro-suave px-3 py-2 text-sm text-peligro-texto">
+            {red ? "Sigue sin haber conexión." : "Sigue sin funcionar."}
+          </p>
+        )}
+      </div>
+      {/* `aria-disabled` y no `disabled`: así el botón no pierde el foco mientras prueba */}
+      <Button
+        className="h-11 w-full gap-2 text-base aria-disabled:pointer-events-none aria-disabled:opacity-50"
+        aria-disabled={probando || undefined}
+        onClick={() => void probar()}
+      >
+        {probando ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <RotateCw className="h-4 w-4" aria-hidden="true" />}
+        {probando ? "Probando…" : "Volver a probar"}
+      </Button>
+      {/* Si no se arregla (o la sesión guardada es de otra persona), hay salida. Al principio no: sin red no se puede volver a entrar */}
+      {(!red || fallos > 0) && (
+        <Button variant="outline" className="h-11 w-full gap-2" onClick={() => void salir()}>
+          <LogOut className="h-4 w-4" aria-hidden="true" /> Salir
+        </Button>
+      )}
+    </div>
+  );
+}
+
 /**
  * Empleado de limpieza con el apartado apagado (FUNCIONES.limpieza). Se pinta en
  * lugar de las rutas, sin redirigir, así que no puede haber bucle. Salir es el único control.
@@ -185,7 +248,7 @@ export function LimpiezaNoDisponible() {
   );
 }
 
-/** Lo que se ve antes de estar dentro: comprobando, pantalla de entrada o usuario sin acceso. */
+/** Lo que se ve antes de estar dentro: comprobando, sin conexión, pantalla de entrada o usuario sin acceso. */
 export function PantallaEntrada() {
   const sesion = useSesion();
   if (sesion.estado === "cargando") {
@@ -195,5 +258,15 @@ export function PantallaEntrada() {
       </div>
     );
   }
-  return <Marco>{sesion.estado === "sin-acceso" ? <SinAcceso email={sesion.email} /> : <Formulario />}</Marco>;
+  return (
+    <Marco>
+      {sesion.estado === "sin-acceso" ? (
+        <SinAcceso email={sesion.email} />
+      ) : sesion.estado === "sin-comprobar" ? (
+        <SinComprobar red={sesion.red} />
+      ) : (
+        <Formulario />
+      )}
+    </Marco>
+  );
 }

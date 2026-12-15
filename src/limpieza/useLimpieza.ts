@@ -286,7 +286,7 @@ export function useRevisar(yo: string) {
     const releer = () => queryClient.invalidateQueries({ queryKey: CLAVE_LIMPIEZA });
     const recontar = () => void queryClient.invalidateQueries({ queryKey: clavePorRevisar(yo) });
 
-    const deshacer = (l: Limpieza) => {
+    const deshacer = (l: Limpieza, alDeshacer?: () => void) => {
       const espera = enEspera.get(l.id);
       // Si ya se está escribiendo, es tarde: no se dice que se ha cancelado
       if (!espera || espera.escritura) return;
@@ -296,6 +296,7 @@ export function useRevisar(yo: string) {
       avisarEspera();
       toast(`Aprobación cancelada. ${l.coche.nombre} sigue por revisar.`, avisoArriba());
       recontar();
+      alDeshacer?.();
     };
 
     const guardarAprobacion = async (l: Limpieza) => {
@@ -326,13 +327,16 @@ export function useRevisar(yo: string) {
       return espera.escritura;
     };
 
-    /** Aprobar: sin diálogo. Sale de la cola al momento y se escribe a los 5 segundos si no se deshace. */
-    const aprobar = (l: Limpieza) => {
+    /**
+     * Aprobar: sin diálogo. Sale de la cola al momento y se escribe a los 5 segundos si no se
+     * deshace. `alDeshacer` solo se llama si «Deshacer» llega a tiempo de cancelarla.
+     */
+    const aprobar = (l: Limpieza, alDeshacer?: () => void) => {
       if (enEspera.has(l.id)) return;
       const aviso = toast.success(`${l.coche.nombre} aprobado`, {
         ...avisoArriba(),
         duration: ESPERA_APROBAR.ms,
-        action: { label: "Deshacer", onClick: () => deshacer(l) },
+        action: { label: "Deshacer", onClick: () => deshacer(l, alDeshacer) },
         actionButtonStyle: BOTON_AVISO,
       });
       enEspera.set(l.id, { temporizador: setTimeout(() => void escribir(l), ESPERA_APROBAR.ms), aviso, escribir: () => escribir(l) });

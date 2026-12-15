@@ -87,6 +87,20 @@ describe("administrador", () => {
     abrir("admin", "/limpieza/ficha/abc");
     for (const nav of navegaciones()) expect(within(nav).getByRole("link", { name: "Limpieza" })).toHaveAttribute("aria-current", "page");
   });
+
+  it.each(["/limpieza", "/limpieza/revisar/abc"])("en %s no sale «Nuevo artículo», ni en la barra ni en el móvil", (ruta) => {
+    abrir("admin", ruta);
+    expect(screen.queryByTitle("Nuevo artículo")).not.toBeInTheDocument();
+    const [, movil] = navegaciones();
+    expect(nombres(movil)).toEqual(["Mapa", "Artículos", "Historial", "Limpieza"]);
+    expect(movil).toHaveClass("grid-cols-4");
+  });
+
+  it("fuera de Limpieza «Nuevo artículo» sigue en su sitio", () => {
+    abrir("admin", "/articulos");
+    expect(screen.getByTitle("Nuevo artículo")).toBeInTheDocument();
+    expect(navegaciones()[1]).toHaveClass("grid-cols-5");
+  });
 });
 
 describe("equipo", () => {

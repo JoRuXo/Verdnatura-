@@ -47,6 +47,8 @@
 --      empleado (si pudiera, saltaría la inmutabilidad de los resultados).
 --  S8. Borrar directamente en storage.objects exige storage.allow_delete_query;
 --      las pruebas lo activan para que decida la política y no ese freno.
+--      Desde 20261216000000_limpieza_borrado_fotos.sql, el admin solo borra
+--      fotos caducadas: C22 necesita esa migración aplicada.
 --  S9. hacer_copia() guarda las rutas de las fotos como texto en
 --      limpieza_resultados; «sin las fotos» se entiende como sin ficheros.
 --  S10. «Hora de Ámsterdam»: el martes esperado es
@@ -383,10 +385,11 @@ ALTER TABLE public.limpieza_resultados ENABLE TRIGGER USER;
 
 -- Fotos de prueba en los buckets (S8: permitir borrar por SQL para que decida la política)
 SELECT set_config('storage.allow_delete_query', 'true', true);
-INSERT INTO storage.objects (bucket_id, name) VALUES
-  ('fotos-limpieza', 'prueba/foto-a.jpg'),
-  ('fotos-limpieza', 'prueba/foto-b.jpg'),
-  ('fotos-articulos', 'prueba/foto-articulo.jpg');
+-- foto-a es de hoy y foto-b de hace 91 días: el admin solo puede borrar la segunda (C22)
+INSERT INTO storage.objects (bucket_id, name, created_at) VALUES
+  ('fotos-limpieza', 'prueba/foto-a.jpg', now()),
+  ('fotos-limpieza', 'prueba/foto-b.jpg', now() - interval '91 days'),
+  ('fotos-articulos', 'prueba/foto-articulo.jpg', now());
 
 SELECT public.t_exigir('PREP estado inicial',
   (SELECT count(*) FROM public.limpiezas WHERE id IN (public.t_id('La'), public.t_id('Lb'), public.t_id('Lc')) AND estado = 'pendiente') = 3
@@ -1229,9 +1232,9 @@ SELECT public.t_exigir('C18 las limpiezas de los otros coches no se tocan',
 -- =============================================================================
 -- C22 y T6: subidas al bucket fotos-limpieza por rol (política real)
 -- =============================================================================
--- Criterio C22: el bucket lee en_limpieza(), sube limpieza o admin, borra solo admin y no tiene política de UPDATE.
+-- Criterio C22: el bucket lee en_limpieza(), sube limpieza o admin, borra solo admin (y, desde 20261216000000_limpieza_borrado_fotos.sql, solo fotos caducadas) y no tiene política de UPDATE.
 -- Criterio T6: no se sube a una limpieza enviada o aprobada, a una rechazada ajena ni a una carpeta que no es el uuid de una limpieza.
--- Esperado: sube a la pendiente del coche 3 (creada por preparar_semana) y a la rechazada propia; todo lo demás, bloqueado; nadie actualiza; limpieza no borra; admin sí.
+-- Esperado: sube a la pendiente del coche 3 (creada por preparar_semana) y a la rechazada propia; todo lo demás, bloqueado; nadie actualiza; limpieza no borra, tampoco la caducada (foto-b); admin borra la caducada y no la de hoy (foto-a). El detalle, en limpieza_borrado_fotos.sql.
 SELECT public.t_dueno();
 INSERT INTO public.t_memoria (k, v) VALUES ('fotos_antes', (SELECT count(*) FROM storage.objects WHERE bucket_id = 'fotos-limpieza'));
 SELECT public.t_exigir('C22 hay una limpieza pendiente del coche 3',
@@ -1261,7 +1264,8 @@ BEGIN
   PERFORM public.t_no('T6 admin no sube a una aprobada', format('INSERT INTO storage.objects (bucket_id, name) VALUES (%L, %L)', 'fotos-limpieza', public.t_id('Lc')::text || '/tarde.jpg'));
   PERFORM public.t_no('T6 admin no sube a una carpeta que no es uuid', $f$INSERT INTO storage.objects (bucket_id, name) VALUES ('fotos-limpieza', 'prueba/intruso-admin.jpg')$f$);
   PERFORM public.t_no('C22 admin tampoco sobrescribe (sin política de UPDATE)', $f$UPDATE storage.objects SET metadata = '{"x": 1}'::jsonb WHERE bucket_id = 'fotos-limpieza'$f$);
-  PERFORM public.t_ok('C22 admin borra fotos', $f$DELETE FROM storage.objects WHERE bucket_id = 'fotos-limpieza' AND name = 'prueba/foto-b.jpg'$f$);
+  PERFORM public.t_no('C22 admin no borra una foto de hoy', $f$DELETE FROM storage.objects WHERE bucket_id = 'fotos-limpieza' AND name = 'prueba/foto-a.jpg'$f$);
+  PERFORM public.t_ok('C22 admin borra una foto caducada', $f$DELETE FROM storage.objects WHERE bucket_id = 'fotos-limpieza' AND name = 'prueba/foto-b.jpg'$f$);
 END $$;
 RESET ROLE;
 SELECT public.t_exigir('C22 estado final del bucket',

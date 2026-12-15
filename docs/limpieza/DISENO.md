@@ -131,6 +131,8 @@ Por qué esta opción:
 4. **Cero cambios para `equipo`.** Quien no usa Limpieza no nota nada.
 5. **Coste mínimo.** `BarraSuperior` ya pasa opciones propias al menú por `children` de `MenuGeneral`: basta un `DropdownMenuItem` «Exportar» con `sm:hidden` que abra el mismo `DialogoExportar`.
 
+**Dentro de `/limpieza` (2026-12-15):** «Nuevo artículo» no sale, porque es del almacén y despista: ni el botón de la barra ni la pestaña «Nuevo», así que en el móvil quedan 4 columnas (Mapa, Artículos, Historial, Limpieza). En el resto de la app no cambia nada.
+
 Alternativas descartadas: 6 columnas (ver punto 3); quitar «Historial» de la rejilla (es un lugar y se usa más que exportar); poner Limpieza solo en el menú ☰ (el contador quedaría escondido y el jefe no sabría que tiene trabajo).
 
 **[Alberto]** Confirmar que «Exportar» se va al menú en el móvil del administrador.
@@ -426,6 +428,7 @@ Como todo se guarda al momento, «sin guardar» significa: un guardado o una fot
 | Foto que no carga | Hueco con «No se ha podido cargar la foto.» y «Reintentar» (el enlace firmado puede caducar: se vuelve a firmar). Mientras llega el enlace nuevo, «Cargando…», sin montar la imagen. Igual dentro del diálogo de la foto grande y, en la ficha, en la miniatura (sin quitar «Repetir foto»). |
 | Recién abierta | Durante 600 ms, «Aprobar» y «Rechazar» no hacen caso (un doble clic no aprueba el coche siguiente). No se desactivan: ni parpadean ni pierden el foco. |
 | Aprobada, en espera | Aviso «Coche 2 aprobado» con «Deshacer» (5 segundos, 44 px). Se escribe al acabar, al ocultarse la página o al cerrar sesión; desde ahí ya no se puede deshacer. |
+| Al pulsar «Deshacer» | Se vuelve a ese coche, con el foco en su título, esté donde esté el jefe (el coche siguiente, la cola o el almacén). Desde otra revisión se sustituye en el historial del navegador; desde otra pantalla, «atrás» lleva a donde se estaba. Si ya no se puede deshacer, no se mueve. Con un diálogo abierto el aviso no se puede pulsar: tocar fuera cierra el diálogo. Un comentario de rechazo a medias en el coche siguiente sí se pierde al deshacer, como al salir de esa revisión: son, como mucho, los 5 segundos de la espera. |
 | Otro admin la revisó antes | Aviso «Otro administrador ya la ha revisado. La lista se ha actualizado.», se refresca la cola y se pasa a la siguiente. |
 | Se ha vuelto a enviar mientras se miraba | No se guarda nada. Aviso «No se ha aprobado Coche 2. La limpieza se ha vuelto a enviar. Revísala otra vez.» (o «No se ha rechazado…»), y se relee. Al rechazar se queda en ese coche y el comentario se conserva. |
 | Error al aprobar | Ya se está en la siguiente: aviso «No se ha aprobado Coche 2. {motivo}» durante 10 segundos, y el coche vuelve a la cola. |
@@ -737,7 +740,7 @@ Contrastes calculados con la fórmula de WCAG 2.1 sobre los valores HSL de `src/
 | Hueco sin foto (borrada, no carga) | hueco «Haz o sube una foto» de FichaArticulo:262 | `rounded-lg border-2 border-dashed text-muted-foreground`, icono `h-8 w-8` y `text-sm` |
 | Progreso | `ui/progress` | tal cual |
 | Casilla | `ui/checkbox` | tal cual (`h-4 w-4`); el objetivo táctil es la fila |
-| Interruptor «Pide foto» | `ui/switch` | tal cual, dentro de un `label` que ocupa la fila |
+| Interruptor «Pide foto» | `ui/switch` | Se ve tal cual (24 px de alto), con objetivo de 44 × 44 px (`OBJETIVO_44` en `GestionPuntos.tsx`, un `after` como el de los chips de 11.1). En la fila, dentro de un `label` de 44 px con su texto |
 | Avisos breves | `sonner` | tal cual |
 
 ### 11.2 Distintivos de estado

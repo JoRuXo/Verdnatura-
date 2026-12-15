@@ -21,6 +21,37 @@ Los martes, el empleado de limpieza limpia los coches eléctricos y lo demuestra
 
 Datos que se deciden al ver los coches (no bloquean): número y nombres de los coches, puntos de la checklist y qué puntos piden foto. Se cargan desde la pantalla de Gestión.
 
+### Estado a 2026-12-15: Limpieza publicada
+**Hecho.** Fases 1 a 6 cerradas con `revisor`. Limpieza está encendida (`FUNCIONES.limpieza = true`) y publicada en Vercel (commit `2706ad1`). En Supabase están aplicadas las tres migraciones de Limpieza y cargados los 5 vehículos con sus puntos: 38 comprobaciones y 13 fotos cada martes (lista en `privado/lista-coches.md`). Verificado con 379 pruebas y un recorrido de 11 pasos con los cuatro roles en una copia local con las migraciones reales. **No** se ha probado aún con una sesión real ni con la cámara de un móvil.
+
+**Lo que falta, en orden (lo hace Alberto):**
+1. Crear la cuenta real del empleado (Usuarios, «Nuevo usuario», rol «Limpieza»). Hasta entonces, un administrador puede limpiar y otro distinto aprobarlo.
+2. Cerrar y volver a abrir la app en los móviles donde esté instalada.
+3. Primera limpieza real con fotos y su aprobación (la cámara del móvil no se ha probado de verdad).
+4. Dar de baja las tres cuentas de prueba (lista en `privado/cuentas-prueba.md`), empezando por la de administrador.
+5. Confirmar los nombres de los vehículos, si la caja de uno de ellos se queda encima (cuál, en `privado/lista-coches.md`) y hacer 6 u 8 fotos de la carretilla (a `privado/fotos-coches/`).
+6. Decidir si `kit-agentes-claude/` va a `.gitignore` o a `privado/` (hoy no está ignorada: nunca `git add -A`).
+
+Nota: una limpieza pendiente cuyo martes ya pasó sale «Retrasada» y solo desaparece enviándola o dando de baja el coche (no existe «no procede», por decisión de Alberto).
+
+**Mejoras 1 a 5: hechas el 2026-12-15 (sin publicar hasta que Alberto confirme el push).**
+- 1. Con la página ya cargada pero sin cobertura para comprobar el usuario: «No hay conexión» con «Volver a probar», sin recargar la página; al volver la red entra solo. También con la sesión caducada (antes salía el formulario de entrada) y con mala cobertura (avisa a los 10 segundos). «Salir» sin red ahora sí cierra la sesión en ese móvil. Límite: si no hay nada de red al abrir en frío, sale el error del navegador, porque la app no guarda una copia para funcionar sin conexión (sería un service worker, mejora aparte). `src/auth/sesion.tsx`, `src/auth/PantallaEntrada.tsx`.
+- 2. Del bucket `fotos-limpieza` solo se borran fotos caducadas: migración `20261216000000_limpieza_borrado_fotos.sql` y sus pruebas. **Pendiente: ensayo en Supabase y aplicarla, con el sí de Alberto.** Desde entonces, una foto subida por error solo se quita antes de los 90 días desde el panel de Supabase.
+- 3. «Deshacer» una aprobación vuelve al coche deshecho, desde cualquier pantalla.
+- 4. Dentro de `/limpieza` no sale «Nuevo artículo» en la barra ni «Nuevo» en las pestañas del móvil (quedan 4).
+- 5. Interruptores «Pide foto» con 44 px de objetivo táctil; se ven igual.
+
+**Mejoras propuestas que quedan, por importancia:**
+| # | Mejora | Por qué | Esfuerzo |
+|---|---|---|---|
+| 6 | Notas del coche solo para el jefe también en la base de datos (tabla aparte con `es_admin()`) | Hoy la app no se las pide al empleado, pero la RLS se lo permitiría | Medio, migración |
+| 7 | Tiempo real para `coches` y `limpieza_puntos` | Un cambio en Gestión no se ve en otro móvil hasta recargar | Bajo, migración |
+| 8 | Guardar el orden de coches o puntos en una sola operación | Hoy son varias escrituras | Medio, migración |
+| 9 | Fase 7: vehículos en 3D dentro de Limpieza | Plan original; faltan fotos de la carretilla | Alto |
+| 10 | Comprobación de fotos con IA local (ver «Más adelante») | Ayuda al jefe | Alto |
+
+Siguen vigentes las mejoras de toda la app del apartado C de abajo.
+
 ### Estado de la fase 2 (2026-12-09)
 - Hecho: migración `20261208000000_limpieza.sql`, pruebas `supabase/pruebas/limpieza_rls.sql`, función `usuarios` (rol `limpieza`, rol desconocido rechazado) y tipos. Auditoría de seguridad pasada y corregida (sin hallazgos críticos ni altos).
 - Hecho también: diseño de las fases 3 a 5 (`docs/limpieza/DISENO.md`, alineado con el estilo de la app) y textos (`docs/limpieza/TEXTOS.md`, con los códigos de error de la base de datos).

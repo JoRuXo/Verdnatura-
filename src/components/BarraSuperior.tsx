@@ -106,7 +106,7 @@ function Pestana({ activo, icono: Icono, nombre, destacada, contador = 0, a, onC
 /**
  * Barra de arriba, igual en todas las páginas: logo, los apartados de la app
  * (Mapa, Artículos, Historial, Limpieza para el administrador, Exportar) y el
- * botón de «Nuevo artículo». En el móvil, los apartados van en una fila de
+ * botón de «Nuevo artículo» (menos dentro de Limpieza). En el móvil, los apartados van en una fila de
  * pestañas debajo del logo. El empleado de limpieza solo ve el logo y el menú.
  * `menu`: opciones propias de la página para el menú ☰.
  */
@@ -120,6 +120,9 @@ export function BarraSuperior({ menu, className }: { menu?: ReactNode; className
   const almacen = veAlmacen(rol);
   const apartados = apartadosDe(rol, FUNCIONES.limpieza).map((id) => APARTADOS[id]);
   const apretado = apartados.length > 3;
+  // «Nuevo artículo» es del almacén: dentro de Limpieza no sale, ni en la barra ni en las pestañas del móvil
+  const conNuevo = almacen && actual !== "limpieza";
+  const pestanas = pestanasDe(rol, FUNCIONES.limpieza).filter((p) => p !== "nuevo" || conNuevo);
   const exportarEnMenu = exportarEnMenuMovil(rol, FUNCIONES.limpieza);
   // Limpiezas por revisar: solo el administrador con Limpieza encendida (D4: las que puede revisar).
   // Se vuelve a contar en tiempo real cuando cambia la tabla limpiezas (RELEER de src/lib/tiempoReal.ts)
@@ -151,7 +154,7 @@ export function BarraSuperior({ menu, className }: { menu?: ReactNode; className
           )}
 
           <span className="flex-1" />
-          {almacen && (
+          {conNuevo && (
             <Button onClick={nuevo} className="hidden h-10 gap-1.5 px-3 sm:inline-flex lg:px-5" title="Nuevo artículo">
               <Plus className="h-4 w-4" />
               <span className="hidden lg:inline">Nuevo artículo</span>
@@ -168,8 +171,8 @@ export function BarraSuperior({ menu, className }: { menu?: ReactNode; className
         </div>
 
         {almacen && (
-          <nav className="grid grid-cols-5 border-t sm:hidden" aria-label="Apartados">
-            {pestanasDe(rol, FUNCIONES.limpieza).map((p) =>
+          <nav className={cn("grid border-t sm:hidden", conNuevo ? "grid-cols-5" : "grid-cols-4")} aria-label="Apartados">
+            {pestanas.map((p) =>
               p === "nuevo" ? (
                 <Pestana key={p} onClick={nuevo} icono={Plus} nombre="Nuevo" destacada />
               ) : p === "exportar" ? (

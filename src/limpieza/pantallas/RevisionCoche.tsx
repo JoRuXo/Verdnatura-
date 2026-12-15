@@ -335,11 +335,22 @@ function Revision({ limpiezaId }: { limpiezaId: string }) {
   const irALaSiguiente = (siguiente: string | null) =>
     navigate(siguiente ? `/limpieza/revisar/${siguiente}` : "/limpieza/revisar", { replace: true, state: siguiente ? undefined : ({ desde: limpiezaId } satisfies VueltaACola) });
 
+  /**
+   * Al deshacer, de vuelta a este coche, esté donde esté el jefe (DISENO §4.3). Esta revisión ya
+   * no está montada: `navigate` sigue valiendo (ruta absoluta), pero dónde está ahora solo lo
+   * sabe la dirección. Desde otra revisión se sustituye, para no llenar el historial de coches.
+   */
+  const volverAlDeshecho = () => {
+    const destino = `/limpieza/revisar/${limpiezaId}`;
+    const ahora = window.location.pathname;
+    if (ahora !== destino) navigate(destino, { replace: ahora.startsWith("/limpieza/revisar/") });
+  };
+
   const alAprobar = (e: React.MouseEvent) => {
     if (!l || !estado?.puede || !esIntencionado(e)) return;
     const siguiente = siguienteEnCola(enviadasEnCola, l.id);
     revisadaPorMi.current = true;
-    aprobar(l);
+    aprobar(l, volverAlDeshecho);
     irALaSiguiente(siguiente);
   };
 

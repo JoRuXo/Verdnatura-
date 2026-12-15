@@ -41,11 +41,11 @@ Nota: una limpieza pendiente cuyo martes ya pasó sale «Retrasada» y solo desa
 - 4. Dentro de `/limpieza` no sale «Nuevo artículo» en la barra ni «Nuevo» en las pestañas del móvil (quedan 4).
 - 5. Interruptores «Pide foto» con 44 px de objetivo táctil; se ven igual.
 
-**Limpieza fácil, en español e inglés (decisión de Alberto, 2026-12-15). Código hecho y revisado; base de datos lista; app sin publicar.**
+**Limpieza fácil, en español e inglés (decisión de Alberto, 2026-12-15). Código hecho y revisado; publicado en Vercel el 2026-12-15 (commit `aa4d327`).**
 - Un dibujo de cada vehículo en la lista, un paso por pantalla con la zona señalada, ayuda corta, «Escuchar», «¿Se ve bien?» tras cada foto, repaso y «¡Listo!». Maqueta aprobada: `docs/limpieza/maqueta-facil.html`. Dibujos: `src/limpieza/ilustraciones/`.
 - Idioma en la entrada, en Esta semana y en el menú; se guarda en cada dispositivo (`src/lib/idioma.ts`). El almacén, Revisar, Gestión y el Excel siguen solo en español. Los comentarios del jefe no se traducen.
 - En Gestión: nombre en inglés, dibujo del coche y zona del punto.
-- Migración `20261217000000_limpieza_dibujos_e_idioma.sql` ensayada y aplicada en Supabase el 2026-12-15 (versión `20261215213726`), y cargados los dibujos, zonas y nombres de los 5 vehículos y sus 22 puntos. `get_advisors`, sin avisos nuevos. Falta el push, con el sí de Alberto.
+- Migración `20261217000000_limpieza_dibujos_e_idioma.sql` ensayada y aplicada en Supabase el 2026-12-15 (versión `20261215213726`), y cargados los dibujos, zonas y nombres de los 5 vehículos y sus 22 puntos. `get_advisors`, sin avisos nuevos.
 - Falta probarlo en un móvil de verdad (cámara, voz y letra grande) y que alguien que hable inglés lea los textos. El dibujo de la carretilla sale del fondo de otras fotos: repasarlo cuando haya fotos propias.
 
 **Mejoras propuestas que quedan, por importancia:**

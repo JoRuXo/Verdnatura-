@@ -1,30 +1,13 @@
 import ExcelJS from "exceljs";
 import { ETIQUETA_ESTADO, SIN_CATEGORIA, categoriaZona, fechaLarga, tinte, type Informe } from "./informe";
-import { PROPORCION_LOGO } from "./marca";
+import { argb, C, cabecera, estiloFila, F, filaCabecera, filaTarjetas, INICIO, linea, preparar, relleno, titulo } from "./estiloExcel";
 import type { Estado } from "@/articulos/modelo";
 
 // Excel del stock con la imagen de verdnatura.es: banda negra con el logo,
 // Poppins y el verde lima de la marca. Una hoja de resumen con los números
 // clave y los avisos, otra con cada artículo (foto, total, estado, dónde está)
 // y otra por zonas, con cada zona en su color del mapa. Listo para imprimir en A4.
-
-const argb = (hex: string) => `FF${hex.replace("#", "").toUpperCase()}`;
-
-/** Colores de la marca (los de verdnatura.es) y de los avisos. */
-const C = {
-  tinta: "FF1A1A1A",
-  lima: "FF8CC63F",
-  limaOscuro: "FF5A8A1F",
-  gris: "FF747A87",
-  grisOscuro: "FF3D3D3D",
-  cebra: "FFF8F8F8",
-  borde: "FFE0DEDE",
-  fondoTarjeta: "FFF8F8F8",
-  texto: "FF1A1A1A",
-  rojo: "FFB91C1C",
-  ambar: "FFB45309",
-  ambarFondo: "FFFEF3C7",
-};
+// El aspecto (colores, banda con el logo, tablas) está en estiloExcel.ts.
 
 const COLOR_ESTADO: Record<Estado, { texto: string; fondo: string }> = {
   ok: { texto: "FF4D7C0F", fondo: "FFECF7DA" },
@@ -32,84 +15,11 @@ const COLOR_ESTADO: Record<Estado, { texto: string; fondo: string }> = {
   "sin-stock": { texto: "FF3D3D3D", fondo: "FFEEF0F2" },
 };
 
-/** Poppins, la letra de la web; si el ordenador no la tiene, Excel pone una sin remates parecida. */
-const F = { name: "Poppins", family: 2 } as const;
-/** Filas que ocupa la banda negra de arriba, más una de aire: el contenido empieza en la siguiente. */
-const INICIO = 5;
-const relleno = (color: string): ExcelJS.Fill => ({ type: "pattern", pattern: "solid", fgColor: { argb: color } });
-const linea = (color = C.borde, style: ExcelJS.BorderStyle = "thin"): Partial<ExcelJS.Border> => ({ style, color: { argb: color } });
+/** Texto del pie de las hojas impresas. */
+const PIE = "Stock del almacén";
 
-/**
- * Banda negra de arriba en las `columnas` primeras columnas, como el pie de la
- * web: el logo (fila 1), el título (fila 2) y de qué y cuándo es (fila 3, en lima).
- */
-function cabecera(wb: ExcelJS.Workbook, ws: ExcelJS.Worksheet, columnas: number, titulo: string, informe: Informe, logo?: string) {
-  for (let fila = 1; fila <= 3; fila++) {
-    ws.mergeCells(fila, 1, fila, columnas);
-    for (let c = 1; c <= columnas; c++) ws.getCell(fila, c).fill = relleno(C.tinta);
-  }
-  const t = ws.getCell(2, 1);
-  t.value = titulo;
-  t.font = { ...F, size: 18, bold: true, color: { argb: "FFFFFFFF" } };
-  t.alignment = { vertical: "middle", indent: 1 };
-  const s = ws.getCell(3, 1);
-  s.value = `Nave Holland  ·  ${fechaLarga(informe.fecha)}${informe.autor ? `  ·  por ${informe.autor}` : ""}`;
-  s.font = { ...F, size: 9, color: { argb: C.lima } };
-  s.alignment = { vertical: "top", indent: 1 };
-  ws.getRow(1).height = 34;
-  ws.getRow(2).height = 28;
-  ws.getRow(3).height = 22;
-  ws.getRow(4).height = 10;
-  if (logo) {
-    const imagen = wb.addImage({ base64: logo.replace(/^data:image\/\w+;base64,/, ""), extension: "png" });
-    const alto = 24;
-    ws.addImage(imagen, { tl: { col: 0.12, row: 0.22 }, ext: { width: Math.round(alto * PROPORCION_LOGO), height: alto }, editAs: "absolute" });
-  } else {
-    const l = ws.getCell(1, 1);
-    l.value = "Verdnatura";
-    l.font = { ...F, size: 14, bold: true, italic: true, color: { argb: C.lima } };
-    l.alignment = { vertical: "bottom", indent: 1 };
-  }
-}
-
-function preparar(ws: ExcelJS.Worksheet, horizontal: boolean) {
-  ws.pageSetup = {
-    paperSize: 9, // A4
-    orientation: horizontal ? "landscape" : "portrait",
-    fitToPage: true,
-    fitToWidth: 1,
-    fitToHeight: 0,
-    horizontalCentered: true,
-    margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.6, header: 0.2, footer: 0.25 },
-  };
-  ws.headerFooter.oddFooter = "&L&8Verdnatura · Stock del almacén&R&8Página &P de &N";
-  ws.properties.defaultRowHeight = 18;
-}
-
-/** Fila de cabecera de tabla: verde con letras blancas. Por defecto, la primera columna a la izquierda y el resto centradas. */
-function filaCabecera(ws: ExcelJS.Worksheet, fila: number, textos: string[], centrada: (i: number) => boolean = (i) => i > 0) {
-  const r = ws.getRow(fila);
-  textos.forEach((texto, i) => {
-    const celda = r.getCell(i + 1);
-    celda.value = texto;
-    celda.font = { ...F, size: 10, bold: true, color: { argb: "FFFFFFFF" } };
-    celda.fill = relleno(C.tinta);
-    celda.alignment = { vertical: "middle", horizontal: centrada(i) ? "center" : "left", indent: centrada(i) ? 0 : 1, wrapText: true };
-    celda.border = { bottom: linea(C.tinta) };
-  });
-  r.height = 24;
-}
-
-/** Fila de datos con cebra suave y raya fina debajo. */
-function estiloFila(r: ExcelJS.Row, columnas: number, par: boolean, primeraColumna = 1) {
-  for (let c = primeraColumna; c < primeraColumna + columnas; c++) {
-    const celda = r.getCell(c);
-    celda.font = { ...F, size: 10, color: { argb: C.texto }, ...celda.font };
-    celda.alignment = { vertical: "middle", wrapText: true, ...celda.alignment };
-    celda.border = { bottom: linea() };
-    if (par) celda.fill = relleno(C.cebra);
-  }
-}
+/** «Nave Holland · lunes, 27 de octubre de 2026 a las 10:32 · por …», bajo el título de cada hoja. */
+const subtitulo = (informe: Informe) => `Nave Holland  ·  ${fechaLarga(informe.fecha)}${informe.autor ? `  ·  por ${informe.autor}` : ""}`;
 
 function celdaEstado(celda: ExcelJS.Cell, estado: Estado) {
   celda.value = ETIQUETA_ESTADO[estado];
@@ -118,21 +28,11 @@ function celdaEstado(celda: ExcelJS.Cell, estado: Estado) {
   celda.alignment = { vertical: "middle", horizontal: "center" };
 }
 
-function titulo(ws: ExcelJS.Worksheet, fila: number, texto: string, columnas: number) {
-  ws.mergeCells(fila, 1, fila, columnas);
-  const celda = ws.getCell(fila, 1);
-  celda.value = texto;
-  celda.font = { ...F, size: 13, bold: true, color: { argb: C.tinta } };
-  celda.alignment = { vertical: "bottom" };
-  for (let c = 1; c <= columnas; c++) ws.getCell(fila, c).border = { bottom: linea(C.lima, "medium") };
-  ws.getRow(fila).height = 26;
-}
-
 function hojaResumen(wb: ExcelJS.Workbook, informe: Informe, logo?: string) {
   const ws = wb.addWorksheet("Resumen", { properties: { tabColor: { argb: C.lima } }, views: [{ showGridLines: false }] });
-  preparar(ws, false);
+  preparar(ws, false, PIE);
   ws.columns = [{ width: 30 }, { width: 17 }, { width: 17 }, { width: 17 }, { width: 17 }];
-  cabecera(wb, ws, 5, "Stock del almacén", informe, logo);
+  cabecera(wb, ws, 5, "Stock del almacén", subtitulo(informe), logo);
 
   const { resumen: r } = informe;
   const tarjetas = [
@@ -154,26 +54,7 @@ function hojaResumen(wb: ExcelJS.Workbook, informe: Informe, logo?: string) {
       barra: r.sinUbicar ? C.ambar : C.lima,
     },
   ];
-  tarjetas.forEach((t, i) => {
-    const col = i + 1;
-    const [a, b, c] = [ws.getCell(INICIO + 1, col), ws.getCell(INICIO + 2, col), ws.getCell(INICIO + 3, col)];
-    a.value = t.etiqueta;
-    a.font = { ...F, size: 8, bold: true, color: { argb: C.gris } };
-    b.value = t.valor;
-    b.font = { ...F, size: 24, bold: true, color: { argb: t.color } };
-    b.numFmt = "#,##0";
-    c.value = t.pie;
-    c.font = { ...F, size: 9, color: { argb: C.gris } };
-    for (const celda of [a, b, c]) {
-      celda.fill = relleno(C.fondoTarjeta);
-      celda.alignment = { vertical: "middle", horizontal: "center" };
-      celda.border = { left: linea("FFFFFFFF", "medium"), right: linea("FFFFFFFF", "medium") };
-    }
-    a.border = { ...a.border, top: linea(t.barra, "thick") };
-  });
-  ws.getRow(INICIO + 1).height = 22;
-  ws.getRow(INICIO + 2).height = 36;
-  ws.getRow(INICIO + 3).height = 20;
+  filaTarjetas(ws, INICIO + 1, tarjetas);
 
   let fila = INICIO + 5;
   titulo(ws, fila, "Por categoría", 5);
@@ -233,7 +114,7 @@ function hojaResumen(wb: ExcelJS.Workbook, informe: Informe, logo?: string) {
 
 function hojaArticulos(wb: ExcelJS.Workbook, informe: Informe, fotos: Map<string, string>, logo?: string) {
   const ws = wb.addWorksheet("Por artículo", { properties: { tabColor: { argb: C.tinta } } });
-  preparar(ws, true);
+  preparar(ws, true, PIE);
   const conFotos = fotos.size > 0;
   const columnas = [
     ...(conFotos ? [{ titulo: "Foto", ancho: 10 }] : []),
@@ -250,7 +131,7 @@ function hojaArticulos(wb: ExcelJS.Workbook, informe: Informe, fotos: Map<string
   ws.columns = columnas.map((c) => ({ width: c.ancho }));
   const n = columnas.length;
   const col = (titulo: string) => columnas.findIndex((c) => c.titulo === titulo) + 1;
-  cabecera(wb, ws, n, "Stock por artículo", informe, logo);
+  cabecera(wb, ws, n, "Stock por artículo", subtitulo(informe), logo);
   const CENTRADAS = ["Foto", "Total", "Unidad", "Mínimo", "Estado"];
   filaCabecera(ws, INICIO, columnas.map((c) => c.titulo), (i) => CENTRADAS.includes(columnas[i].titulo));
   ws.views = [{ state: "frozen", ySplit: INICIO, xSplit: col("Artículo"), showGridLines: false }];
@@ -316,9 +197,9 @@ function hojaArticulos(wb: ExcelJS.Workbook, informe: Informe, fotos: Map<string
 
 function hojaZonas(wb: ExcelJS.Workbook, informe: Informe, logo?: string) {
   const ws = wb.addWorksheet("Por zona", { properties: { tabColor: { argb: C.gris } }, views: [{ showGridLines: false }] });
-  preparar(ws, true);
+  preparar(ws, true, PIE);
   ws.columns = [{ width: 36 }, { width: 18 }, { width: 12 }, { width: 13 }, { width: 44 }];
-  cabecera(wb, ws, 5, "Stock por zona", informe, logo);
+  cabecera(wb, ws, 5, "Stock por zona", subtitulo(informe), logo);
 
   let fila = INICIO;
   if (!informe.zonas.length) ws.getCell(fila, 1).value = "No hay nada apuntado en ninguna zona.";

@@ -297,7 +297,7 @@ Estados de un punto con foto: sin hacer → subiendo → hecho; o subiendo → e
 | Enviada | Solo lectura. Banda neutra (`bg-muted/40`, 11.5): «Enviada hoy a las 10:42. Esperando revisión del jefe.». Sin barra inferior. |
 | Aprobada | Solo lectura. Banda `correcto` (11.5): «Aprobada por el jefe el martes 8 a las 12:05.». |
 | No es suya (otro la envió y se la devolvieron) | Solo lectura con la banda neutra (`Lock`, 11.5): «La limpió otra persona. No puedes cambiarla desde aquí.» (`limpieza.ficha.banda.ajena`). |
-| Foto borrada (fase 6) | En lugar de la miniatura: «Foto borrada a los 90 días». |
+| Foto borrada (fase 6) | En lugar de la miniatura: «Foto borrada a los 90 días». Si se puede corregir, además «Hazla otra vez.» y el botón «Hacer foto». Cuándo se dice, en 13.2. |
 | Error de guardado de un punto | El punto vuelve a su estado anterior y muestra «No se ha guardado. Reintentar». Mensaje en la región `aria-live`. |
 | Sin conexión | Banda `aviso`: «Sin conexión. Lo que marques se guarda cuando vuelva; no cierres la app.». Los toques se encolan en memoria y se reintentan al volver la red (evento `online`). «Marcar como limpio» desactivado con «Sin conexión». |
 | Cambio en tiempo real (el jefe rechaza mientras está abierta) | La banda aparece sin recargar y se anuncia por `aria-live`. |
@@ -477,6 +477,7 @@ Como todo se guarda al momento, «sin guardar» significa: un guardado o una fot
 - **Filtros:** coche (`Select`, incluye los dados de baja con la marca «de baja»), mes (`Select`, por defecto el mes en curso) y estado (chips como los de `Historial.tsx`). Los filtros se guardan en la dirección (`?coche=&mes=&estado=`) para que el botón atrás desde una ficha los conserve.
 - **Fila:** una por limpieza (coche y martes), con estado, quién limpió, quién revisó y el último comentario; se despliega para ver todos los eventos. «Ver la limpieza» abre la ficha en solo lectura (con fotos si no han caducado).
 - **Paginación:** «Ver más», como el historial del almacén.
+- **Informe en Excel:** solo el jefe, debajo de los filtros (sección 13).
 
 | Estado | Qué se ve |
 |---|---|
@@ -802,7 +803,7 @@ Hoy no hay contador en la app. Lo más parecido, el número dentro de los chips 
 | Subiendo | Miniatura local (11.1) con `opacity-60`, `Loader2 h-4 w-4 animate-spin` y «Subiendo foto…» en `text-sm text-muted-foreground` |
 | Error al subir | `CircleAlert h-4 w-4` y el texto en `text-sm text-peligro-texto`; `Button variant="outline" size="lg"` «Reintentar» |
 | Hecho | Miniatura de FichaArticulo (`h-16 w-16`, abre la foto) en lugar del hueco de la casilla, y `Button variant="outline" size="lg"` «Repetir foto» |
-| Foto borrada (fase 6) | Hueco `h-16 w-16 rounded-md border-2 border-dashed` con `ImageOff h-4 w-4` y el texto de TEXTOS |
+| Foto borrada (fase 6) | Hueco `h-16 w-16 rounded-md border-2 border-dashed` con `ImageOff h-4 w-4` y el texto de TEXTOS. Un punto hecho sin foto que no se sabe si la tuvo: sin hueco, solo «Hecho, sin foto» (13.2) |
 
 ### 11.5 Avisos, bandas, pie fijo y subnavegación
 
@@ -1044,3 +1045,55 @@ El `Dialog` de rechazar (§4.2), con el `Select` de «Se aplica a» de Gestión 
 - **Eventos sin círculo de icono: aceptada.** El distintivo ya lleva el icono y la palabra; el círculo repetiría el icono y quitaría ancho en el móvil.
 - **«Reasignada» con la pastilla neutra: aceptada.** Reutiliza un estilo que existe, con contraste AA en claro y en oscuro, y es un hecho, no un aviso (12.3).
 - **Aviso de reasignar (12.1):** el icono va arriba, junto a la primera línea (`mt-0.5 self-start`), como en las demás bandas; «Reasignar» lleva `text-foreground` para no heredar el color del aviso.
+
+---
+
+## 13. Informe mensual en Excel y fotos borradas (fase 6)
+
+Lo escribe el agente `limpieza` en la fase 6 (2026-12-15), a falta de un diseño de `disenador-ux`. Es lo mínimo, con piezas que ya existen. Textos en TEXTOS §15.
+
+### 13.1 Dónde aparece: el historial, solo el jefe
+
+```
+| Historial de Limpieza                         |
+| [ Todos los coches  v ] [ Diciembre 2026  v ] |
+| (Todos) (Pendientes) (Enviadas) ...           |
+| +-------------------------------------------+ |
+| | [x] Informe de diciembre de 2026          | |  h2; el mes del filtro
+| |     Todos los coches y estados del mes,   | |  ayuda, aria-describedby
+| |     aunque filtres la lista.              | |
+| |     [          Descargar Excel          ] | |  a la derecha desde `sm`
+| +-------------------------------------------+ |
+| Martes 8 de diciembre                         |
+```
+
+- **Qué mes se descarga:** el del filtro «Mes». El filtro siempre tiene uno (por defecto, el mes en curso), y el título lo dice con todas las letras. No hay otro selector de mes.
+- **Todo el mes:** los filtros de coche y de estado recortan la lista, no el informe, y tampoco lo recorta «Ver más». Lo dice la ayuda, siempre visible.
+- **Aspecto:** la caja neutra del aviso «N limpiezas por revisar» (11.5), `rounded-xl border bg-muted/40 p-3 text-sm`, con `FileSpreadsheet h-4 w-4` (el icono de Excel de Exportar) y `Button variant="outline"` de 44 px. En el móvil el botón baja a su propia línea a todo el ancho (`basis-full sm:basis-auto`), como «Reasignar» (12.1).
+
+| Estado | Qué se ve |
+|---|---|
+| Preparando | Botón con `Loader2` y «Preparando…», `aria-disabled` (no pierde el foco). Se anuncia el mes en `role="status"`; si mientras tanto se elige otro mes, ese texto se ve. |
+| Descargado | Toast «Informe descargado» con el nombre del archivo. |
+| Mes sin limpiezas | Texto neutro debajo de la caja. No se descarga ningún archivo. Se quita al elegir otro mes. |
+| Error | Aviso `peligro` con `role="alert"` debajo de la caja. El mismo botón vuelve a probar. Si ya se ha salido de la pantalla, toast. |
+| Sin conexión | Botón desactivado; el motivo sustituye a la ayuda. |
+
+**El archivo** (`Limpieza Verdnatura 2026-12.xlsx`) tiene el aspecto del Excel del almacén (`src/exportar/estiloExcel.ts`): banda negra con el logo, Poppins, tarjetas, tablas y hojas listas para imprimir en A4.
+- **Resumen:** siete tarjetas (coches, tocaban, aprobadas, enviadas, pendientes, rechazadas, retrasadas) y una tabla con lo mismo por coche y una fila «Total». Tocaban es la suma de los cuatro estados. Las retrasadas no se suman aparte: ya están contadas como pendientes o rechazadas, y una nota al pie lo explica.
+- **Detalle:** una fila por limpieza, por martes y coche: coche, martes, estado, retrasada, limpió, enviada el, revisó, revisada el y comentario, con filtros. Los nombres y el comentario siguen las reglas del historial (12.4): el comentario solo sale mientras sigue rechazada.
+- Los coches dados de baja salen con «(de baja)», al final. Sin fotos y sin las notas del coche.
+
+### 13.2 Foto borrada a los 90 días
+
+`vaciar_fotos()` deja el punto hecho y sin ruta, igual que un punto que no pedía foto cuando se hizo. La app solo dice que se borró cuando es seguro (`fotoBorrada` en `modelo.ts`):
+- **Enviada o aprobada:** nadie puede cambiar sus resultados salvo ese borrado. Si el resultado cambió 90 días o más después de enviarla, la foto se borró.
+- **Pendiente o rechazada:** el punto pide foto, no se ha tocado en Gestión desde que cambió el resultado, y el resultado era de hacía 90 días. Si el jefe ha editado o movido el punto después, no se puede saber.
+
+| Caso | Ficha, solo lectura | Ficha, para corregir | Revisión |
+|---|---|---|---|
+| Se borró | Hueco con `ImageOff` y «Foto borrada a los 90 días» | Lo mismo con «Hazla otra vez.», el botón «Hacer foto» y «Falta: la foto de …» en el pie | Hueco 4:3 (11.6) con el nombre del punto, detrás de las fotos que quedan |
+| No se sabe, o no pedía foto | «Hecho, sin foto», sin hueco | «Pide foto» y «Hacer foto», como uno sin hacer | En la línea «Puntos sin foto, hechos: …» |
+| No ha cargado | «No se ha podido cargar la foto.» y «Reintentar» | Igual, con «Repetir foto» | Igual (4.3) |
+
+En una enviada o aprobada, la barra de progreso cuenta lo marcado aunque su foto ya no esté: se envió completa.

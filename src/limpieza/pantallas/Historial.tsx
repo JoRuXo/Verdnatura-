@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { usePerfil } from "@/auth/sesion";
 import {
   agruparPorMartes,
   aParams,
@@ -29,9 +30,10 @@ import { useEnLinea } from "../useLimpieza";
 import { useCochesHistorial, useHistorialLimpieza, usePrimeraSemana } from "../useHistorial";
 import { AvisoError, BandaSinConexion, Cargando, Distintivos, Vacio } from "./comunes";
 import { ESPACIO_DURO } from "./anuncios";
+import { InformeMensual } from "./InformeMensual";
 
 // Historial de Limpieza (/limpieza/historial): lo ven el jefe y el empleado. Diseño en
-// docs/limpieza/DISENO.md §6 y §12.3; textos en TEXTOS.md §6 y §14. Filtros en la
+// docs/limpieza/DISENO.md §6, §12.3 y §13; textos en TEXTOS.md §6, §14 y §15. Filtros en la
 // dirección (?coche=&mes=&estado=) para que el botón atrás desde una ficha los conserve.
 
 /** Estado con el que se abre la ficha desde aquí: su «Volver» lleva al historial con estos filtros. */
@@ -117,6 +119,7 @@ function FilaHistorial({ l, eventos, ahora, busqueda }: { l: Limpieza; eventos: 
 }
 
 const Historial = () => {
+  const yo = usePerfil();
   const [params, setParams] = useSearchParams();
   const busqueda = params.toString() ? `?${params.toString()}` : "";
   const filtros = useMemo(() => leerFiltros(params), [params]);
@@ -306,6 +309,9 @@ const Historial = () => {
             </div>
           </div>
         </div>
+
+        {/* Solo el jefe. Va detrás del mes, que es el que se descarga */}
+        {yo.rol === "admin" && <InformeMensual mes={filtros.mes} autor={yo.nombre} enLinea={enLinea} />}
 
         {contenido}
       </main>

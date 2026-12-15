@@ -29,7 +29,7 @@ import {
 import { urlFotoLimpieza } from "../fotos";
 import { avisoArriba, DURACION_FALLO_MS } from "../avisos";
 import { GUARDA_REVISION, useAprobacionesEnEspera, useCola, useEnLinea, useRevisar, useRevision } from "../useLimpieza";
-import { AvisoError, BandaSinConexion, Cargando, Distintivos, EnlaceVolver, FotoQueNoCarga } from "./comunes";
+import { AvisoError, BandaSinConexion, Cargando, Distintivos, EnlaceVolver, FotoBorrada, FotoQueNoCarga } from "./comunes";
 import { useEstadoFotos, useFocoEnFoto, type EstadoFoto, type Fotos } from "./useEstadoFotos";
 import { usePieFijo } from "./usePieFijo";
 import { ESPACIO_DURO } from "./anuncios";
@@ -409,7 +409,7 @@ function Revision({ limpiezaId }: { limpiezaId: string }) {
       </h1>
     );
   } else {
-    const { fotos: lista, sinFoto: hechosSinFoto } = contenidoRevision(l.cocheId, datos.puntos, l.resultados);
+    const { fotos: lista, borradas, sinFoto: hechosSinFoto } = contenidoRevision(l, datos.puntos);
     const lineaSinFoto = textoSinFoto(hechosSinFoto);
     contenido = (
       <>
@@ -444,6 +444,12 @@ function Revision({ limpiezaId }: { limpiezaId: string }) {
               setVisor(i);
             }}
           />
+        ))}
+        {borradas.map((p) => (
+          <section key={p.id} className="space-y-2">
+            <h2 className="text-sm font-semibold text-muted-foreground">{nombrePuntoRevision(p)}</h2>
+            <FotoBorrada className="aspect-[4/3]" />
+          </section>
         ))}
         {lineaSinFoto && <p className="text-sm text-muted-foreground">{lineaSinFoto}</p>}
 

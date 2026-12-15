@@ -106,6 +106,14 @@ export function FotoQueNoCarga({ onReintentar, pidiendo, punto, className }: { o
   );
 }
 
+/** Hueco de una foto grande borrada a los 90 días (DISENO §11.6): sin botón, no hay nada que reintentar. */
+export const FotoBorrada = ({ className }: { className?: string }) => (
+  <div className={cn("flex flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed p-4 text-center text-muted-foreground", className)}>
+    <ImageOff className="h-8 w-8" aria-hidden="true" />
+    <p className="text-sm">Foto borrada a los 90 días</p>
+  </div>
+);
+
 /** «‹ {destino}» de las pantallas de detalle (TEXTOS §10: nombre accesible «Volver a {destino}»). */
 export function EnlaceVolver({ a, destino, state }: { a: string; destino: string; state?: unknown }) {
   return (

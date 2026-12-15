@@ -26,6 +26,7 @@ import {
   esSuya,
   estadoEnvio,
   fechaLarga,
+  fotoBorrada,
   MENSAJES,
   mensajeDeError,
   progreso,
@@ -133,6 +134,8 @@ type PropsPunto = {
   resultado: Resultado | undefined;
   op: Operacion | undefined;
   fotos: Fotos;
+  /** Tuvo foto y se borró a los 90 días (solo si es seguro). */
+  borrada: boolean;
   editable: boolean;
   onMarcar: (hecho: boolean) => void;
   onFoto: (archivo: File) => void;
@@ -175,7 +178,7 @@ function PuntoCasilla({ punto, resultado, op, editable, onMarcar, onReintentar }
 }
 
 /** Punto que pide foto: la foto lo marca, no hay casilla aparte (DISENO §3.2). */
-function PuntoFoto({ punto, resultado, op, fotos, editable, onFoto, onReintentar, onAmpliar }: PropsPunto) {
+function PuntoFoto({ punto, resultado, op, fotos, borrada, editable, onFoto, onReintentar, onAmpliar }: PropsPunto) {
   const camara = useRef<HTMLInputElement>(null);
   const opFoto = op?.tipo === "foto" ? op : null;
   const ruta = resultado?.hecho ? resultado.rutaFoto : null;
@@ -219,8 +222,8 @@ function PuntoFoto({ punto, resultado, op, fotos, editable, onFoto, onReintentar
         <img src={url} alt={`Foto de ${punto.nombre}`} width={64} height={64} onLoad={() => fotos.poner(ruta, "cargada")} onError={() => fotos.poner(ruta, "error")} className="h-full w-full object-contain" />
       </button>
     );
-  } else if (hecho || (!editable && resultado?.hecho)) {
-    // Foto que no carga (o sin enlace firmado) o foto borrada a los 90 días (fase 6)
+  } else if (hecho || borrada) {
+    // Foto que no carga (o sin enlace firmado) o foto borrada a los 90 días
     miniatura = (
       <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-md border-2 border-dashed text-muted-foreground">
         {carga === "pidiendo" ? (
@@ -241,8 +244,12 @@ function PuntoFoto({ punto, resultado, op, fotos, editable, onFoto, onReintentar
     );
   } else if (sinCargar) {
     linea = <p className="text-sm text-muted-foreground">{carga === "pidiendo" ? "Cargando…" : "No se ha podido cargar la foto."}</p>;
+  } else if (borrada) {
+    // Si hay que corregirla (rechazada o pendiente antigua), el punto vuelve a faltar: se dice qué hacer
+    linea = <p className="text-sm text-muted-foreground">{editable ? "Foto borrada a los 90 días. Hazla otra vez." : "Foto borrada a los 90 días"}</p>;
   } else if (!hecho && !editable && resultado?.hecho) {
-    linea = <p className="text-sm text-muted-foreground">Foto borrada a los 90 días</p>;
+    // No pedía foto cuando se hizo, o no se puede saber: no se dice que se borró
+    linea = <p className="text-sm text-muted-foreground">Hecho, sin foto</p>;
   } else if (!hecho) {
     linea = <p className="text-sm text-muted-foreground">Pide foto</p>;
   }
@@ -336,7 +343,7 @@ const FichaCoche = () => {
   const porPunto = new Map(resultados.map((r) => [r.puntoId, r]));
 
   const envio = estadoEnvio({ editable, enLinea, guardando: hayGuardadosEnCurso(ops), puntos, resultados });
-  const { hechos, total } = progreso(puntos, resultados);
+  const { hechos, total } = progreso(puntos, resultados, l?.estado === "enviada" || l?.estado === "aprobada");
   const sinGuardar = hayCambiosSinGuardar(ops);
 
   // Foco en el título al llegar desde otra pantalla
@@ -532,6 +539,7 @@ const FichaCoche = () => {
                 resultado: porPunto.get(p.id),
                 op: ops.get(p.id),
                 fotos,
+                borrada: fotoBorrada(l, p, porPunto.get(p.id)),
                 editable,
                 onMarcar: (hecho) => alMarcar(p, hecho),
                 onFoto: (archivo) => alFoto(p, archivo),

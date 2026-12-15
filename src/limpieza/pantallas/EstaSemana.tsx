@@ -140,7 +140,8 @@ const EstaSemana = () => {
   const resumen = grupos && grupos.total > 0 ? cochesLimpios(grupos.limpios, grupos.total) : "";
   const hayFilas = !!grupos && grupos.porHacer.length + grupos.enviadas.length + grupos.aprobadas.length > 0;
   // TEXTOS §3 y DISENO §2.3: solo si preparar_semana() ha fallado, no hay filas de este martes y hay coches
-  const sinPreparar = preparar.isError && !!grupos && !!datos && grupos.total === 0 && datos.cochesActivos > 0;
+  // También si preparar_semana() no falló pero no ha creado nada (p. ej. falló la llamada tras un alta)
+  const sinPreparar = !preparar.isFetching && !!grupos && !!datos && grupos.total === 0 && datos.cochesActivos > 0;
 
   let contenido: React.ReactNode;
   if (semana.isLoading) {

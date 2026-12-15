@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { BarraSuperior } from "@/components/BarraSuperior";
 import { usePerfil } from "@/auth/sesion";
 import { usePrepararSemana } from "./useLimpieza";
+import { useBorrarFotosCaducadas } from "./caducidad";
 import EstaSemana from "./pantallas/EstaSemana";
 import FichaCoche from "./pantallas/FichaCoche";
 import RevisionCola from "./pantallas/RevisionCola";
@@ -18,7 +19,9 @@ import { Subnavegacion } from "./pantallas/Subnavegacion";
 const PaginaLimpieza = () => {
   // Al abrir la sección, respaldo del pg_cron: crea las limpiezas de este martes que falten
   usePrepararSemana();
-  const { rol } = usePerfil();
+  const { id, rol } = usePerfil();
+  // Y, si es el jefe, se borran en segundo plano las fotos de más de 90 días
+  useBorrarFotosCaducadas({ id, rol });
   // La revisión es solo del jefe: la interfaz solo oculta; quién aprueba lo decide el trigger limpieza_reglas
   const soloAdmin = (pantalla: React.ReactNode) => (rol === "admin" ? pantalla : <Navigate to="/limpieza" replace />);
   return (

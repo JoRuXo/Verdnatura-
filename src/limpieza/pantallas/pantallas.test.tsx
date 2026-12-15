@@ -477,6 +477,42 @@ describe("ficha del coche", () => {
     expect(screen.queryByRole("button", { name: /Marcar como limpio/ })).not.toBeInTheDocument();
   });
 
+  // Foto borrada a los 90 días (fase 6): la ruta se vació mucho después de enviar la limpieza
+  const haceDias = (dias: number) => new Date(Date.now() - dias * 86_400_000).toISOString();
+  const CRISTALES_ANTIGUO = punto("p-cristales", "Cristales", 3, { pide_foto: true, updated_at: haceDias(300) });
+  const vaciada = { limpieza_id: id(1), punto_id: "p-cristales", hecho: true, ruta_foto: null, created_at: haceDias(120), updated_at: haceDias(2) };
+  const cerradaAntigua = { estado: "aprobada", limpiado_por: "p-empleado", limpiado_en: haceDias(119), revisado_por: "p-jefe", revisado_en: haceDias(118) };
+
+  it("aprobada con la foto ya borrada: lo dice, sin «Reintentar», y el progreso sigue completo", async () => {
+    bd.puntos = [CRISTALES_ANTIGUO];
+    fichaDe({ ...cerradaAntigua, limpieza_resultados: [vaciada] });
+    expect(await screen.findByText("Foto borrada a los 90 días")).toBeInTheDocument();
+    expect(screen.queryByText("No se ha podido cargar la foto.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Reintentar|Hacer foto/ })).not.toBeInTheDocument();
+    expect(screen.getByText("1 de 1 hechos")).toBeInTheDocument();
+  });
+
+  it("aprobada con un punto que no pedía foto cuando se hizo: no dice que se borró", async () => {
+    bd.puntos = [{ ...CRISTALES_ANTIGUO, updated_at: haceDias(1) }];
+    fichaDe({ ...cerradaAntigua, limpieza_resultados: [{ ...vaciada, updated_at: haceDias(120) }] });
+    expect(await screen.findByText("Hecho, sin foto")).toBeInTheDocument();
+    expect(screen.queryByText(/Foto borrada/)).not.toBeInTheDocument();
+  });
+
+  it("rechazada antigua con la foto borrada: dice que falta y deja hacerla otra vez", async () => {
+    bd.puntos = [CRISTALES_ANTIGUO];
+    fichaDe({ ...cerradaAntigua, estado: "rechazada", comentario: "Repasar los cristales", limpieza_resultados: [vaciada] });
+    expect(await screen.findByText("Foto borrada a los 90 días. Hazla otra vez.")).toBeInTheDocument();
+    expect(screen.getByText("Falta: la foto de Cristales.")).toBeInTheDocument();
+    expect(screen.getByText("0 de 1 hechos")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hacer foto de Cristales" })).toBeEnabled();
+
+    fireEvent.change(camara("p-cristales"), { target: { files: [new File(["foto"], "foto.jpg", { type: "image/jpeg" })] } });
+    expect(await screen.findByRole("button", { name: "Repetir foto de Cristales" })).toBeInTheDocument();
+    expect(screen.queryByText(/Foto borrada/)).not.toBeInTheDocument();
+    await waitFor(() => expect(boton()).toBeEnabled());
+  });
+
   it("rechazada: banda con el comentario del jefe y se puede corregir", async () => {
     fichaDe({ estado: "rechazada", comentario: "Los cristales siguen sucios", limpiado_por: "p-empleado", revisado_por: "p-jefe", revisado_en: new Date().toISOString() });
     const banda = await screen.findByRole("note");
@@ -753,7 +789,7 @@ describe("revisión de un coche", () => {
     limpieza(n, {
       estado: "enviada",
       limpiado_por: "p-empleado",
-      limpiado_en: new Date(Date.now() - (10 - n) * 60_000).toISOString(),
+      limpiado_en: new Date(Date.now() - (10 - n) * 1000).toISOString(),
       limpieza_resultados: [
         { limpieza_id: id(n), punto_id: "p-asientos", hecho: true, ruta_foto: null },
         { limpieza_id: id(n), punto_id: "p-volante", hecho: true, ruta_foto: null },
@@ -787,6 +823,29 @@ describe("revisión de un coche", () => {
     expect(within(foto).getByRole("img")).toHaveAccessibleName(/^Cristales, Coche 1, martes \d+ de \w+$/);
     expect(screen.getByText("Puntos sin foto, hechos: Asientos y Volante.")).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Secciones de Limpieza" })).not.toBeInTheDocument();
+  });
+
+  it("una ya aprobada con las fotos borradas a los 90 días se sigue viendo y lo dice", async () => {
+    const haceDias = (dias: number) => new Date(Date.now() - dias * 86_400_000).toISOString();
+    const vaciada = { limpieza_id: id(1), hecho: true, ruta_foto: null, created_at: haceDias(120), updated_at: haceDias(2) };
+    bd.limpiezas = [
+      enviada(1, {
+        estado: "aprobada",
+        limpiado_en: haceDias(119),
+        revisado_por: "p-jefe",
+        revisado_en: haceDias(118),
+        limpieza_resultados: [
+          { ...vaciada, punto_id: "p-asientos", updated_at: haceDias(120) },
+          { ...vaciada, punto_id: "p-cristales" },
+          { ...vaciada, punto_id: "p-suelo" },
+        ],
+      }),
+    ];
+    abrir(`/limpieza/revisar/${id(1)}`);
+    expect(await screen.findAllByText("Foto borrada a los 90 días")).toHaveLength(2);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Cristales", "Suelo"]);
+    expect(screen.getByText("Puntos sin foto, hechos: Asientos.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Reintentar|Ampliar/ })).not.toBeInTheDocument();
   });
 
   it("Aprobar no pregunta: pasa a la siguiente y escribe al acabar el «Deshacer» (D3)", async () => {

@@ -47,6 +47,7 @@ import {
   estadoEnvio,
   esUuid,
   fechaLarga,
+  fotoBorrada,
   MAXIMO_INTENTOS,
   motivoSinPermiso,
   quedaPorReintentar,
@@ -202,6 +203,46 @@ describe("puntos de un coche", () => {
     // Con la foto, sí
     const conFoto = [resultados[0], { puntoId: "p-suelo", hecho: true, rutaFoto: "x/1.jpg" }];
     expect(progreso(delCoche, conFoto)).toEqual({ hechos: 2, total: 3 });
+    // Enviada o aprobada: se envió completa, aunque la foto ya se haya borrado
+    expect(progreso(delCoche, resultados, true)).toEqual({ hechos: 2, total: 3 });
+  });
+});
+
+describe("foto borrada a los 90 días", () => {
+  const CRISTALES = punto("cristales", "Cristales", { pideFoto: true, actualizadoEn: "2026-07-01T10:00:00Z" });
+  const VACIADA: Resultado = { puntoId: "cristales", hecho: true, rutaFoto: null, creadoEn: "2026-08-04T08:30:00Z", actualizadoEn: "2026-11-10T10:00:00Z" };
+  const aprobada = { estado: "aprobada" as const, limpiadoEn: "2026-08-04T09:00:00Z" };
+  const rechazada = { estado: "rechazada" as const, limpiadoEn: "2026-08-04T09:00:00Z" };
+
+  it("aprobada: si el resultado cambió 90 días después de enviarla, solo pudo ser el borrado", () => {
+    expect(fotoBorrada(aprobada, CRISTALES, VACIADA)).toBe(true);
+    // También si el punto ya no pide foto o está dado de baja
+    expect(fotoBorrada(aprobada, { ...CRISTALES, pideFoto: false, activo: false }, VACIADA)).toBe(true);
+  });
+
+  it("aprobada: un punto que no pedía foto cuando se hizo no dice que se borró", () => {
+    const sinPedirla = { ...VACIADA, actualizadoEn: "2026-08-04T08:30:00Z" };
+    expect(fotoBorrada(aprobada, { ...CRISTALES, actualizadoEn: "2026-12-01T10:00:00Z" }, sinPedirla)).toBe(false);
+  });
+
+  it("con su foto o sin hacer, no", () => {
+    expect(fotoBorrada(aprobada, CRISTALES, { ...VACIADA, rutaFoto: "l/1.jpg" })).toBe(false);
+    expect(fotoBorrada(aprobada, CRISTALES, { ...VACIADA, hecho: false })).toBe(false);
+    expect(fotoBorrada(aprobada, CRISTALES, undefined)).toBe(false);
+  });
+
+  it("rechazada o pendiente antigua: sí, si el punto ya pedía foto cuando cambió el resultado", () => {
+    expect(fotoBorrada(rechazada, CRISTALES, VACIADA)).toBe(true);
+    expect(fotoBorrada({ estado: "pendiente", limpiadoEn: null }, CRISTALES, VACIADA)).toBe(true);
+    // El punto se cambió después (quizá entonces empezó a pedir foto): no se puede saber
+    expect(fotoBorrada(rechazada, { ...CRISTALES, actualizadoEn: "2026-11-20T10:00:00Z" }, VACIADA)).toBe(false);
+    expect(fotoBorrada(rechazada, { ...CRISTALES, pideFoto: false }, VACIADA)).toBe(false);
+    // Cambió a los pocos días: no pudo ser el borrado
+    expect(fotoBorrada(rechazada, CRISTALES, { ...VACIADA, actualizadoEn: "2026-08-06T10:00:00Z" })).toBe(false);
+  });
+
+  it("si faltan las fechas (recién guardado), no se afirma nada", () => {
+    for (const l of [aprobada, rechazada]) expect(fotoBorrada(l, CRISTALES, { puntoId: "cristales", hecho: true, rutaFoto: null })).toBe(false);
   });
 });
 
@@ -316,11 +357,11 @@ describe("filas de la base de datos", () => {
       created_at: "",
       updated_at: "",
       coches: { id: "c-1", nombre: "Coche 1", alias: "C-01", orden: 1, activo: true },
-      limpieza_resultados: [{ limpieza_id: "l-1", punto_id: "p-1", hecho: true, ruta_foto: "l-1/a.jpg", created_at: "", updated_at: "" }],
+      limpieza_resultados: [{ limpieza_id: "l-1", punto_id: "p-1", hecho: true, ruta_foto: "l-1/a.jpg", created_at: "2026-12-08T09:30:00Z", updated_at: "2026-12-08T09:31:00Z" }],
     });
     expect(l.estado).toBe("rechazada");
     expect(l.coche.nombre).toBe("Coche 1");
-    expect(l.resultados).toEqual([{ puntoId: "p-1", hecho: true, rutaFoto: "l-1/a.jpg" }]);
+    expect(l.resultados).toEqual([{ puntoId: "p-1", hecho: true, rutaFoto: "l-1/a.jpg", creadoEn: "2026-12-08T09:30:00Z", actualizadoEn: "2026-12-08T09:31:00Z" }]);
   });
 
   it("un id mal escrito en la dirección no es un uuid", () => {
@@ -479,8 +520,26 @@ describe("revisión de un coche (DISENO §4.2)", () => {
     { puntoId: "ruedas", hecho: true, rutaFoto: "id/ruedas.jpg" },
   ];
 
+  const deCoche1 = (rs: Resultado[], o: Partial<Limpieza> = {}) => limpieza({ id: "1", cocheId: "c-1", estado: "enviada", limpiadoEn: "2026-08-04T09:00:00Z", resultados: rs, ...o });
+
+  it("una foto borrada a los 90 días va aparte: ni con las fotos ni con los puntos sin foto", () => {
+    const fechas = { creadoEn: "2026-08-04T08:30:00Z", actualizadoEn: "2026-11-10T10:00:00Z" };
+    const l = deCoche1(
+      [
+        { puntoId: "asientos", hecho: true, rutaFoto: null, creadoEn: "2026-08-04T08:20:00Z", actualizadoEn: "2026-08-04T08:20:00Z" },
+        { puntoId: "cristales", hecho: true, rutaFoto: null, ...fechas },
+        { puntoId: "ruedas", hecho: true, rutaFoto: null, ...fechas },
+      ],
+      { estado: "aprobada" },
+    );
+    const { fotos, borradas, sinFoto } = contenidoRevision(l, PUNTOS);
+    expect(fotos).toEqual([]);
+    expect(borradas.map((p) => p.nombre)).toEqual(["Cristales", "Ruedas"]);
+    expect(textoSinFoto(sinFoto)).toBe("Puntos sin foto, hechos: Asientos.");
+  });
+
   it("una foto por punto hecho con foto, en orden; uno dado de baja con resultado se sigue viendo (T4)", () => {
-    const { fotos, sinFoto } = contenidoRevision("c-1", PUNTOS, resultados);
+    const { fotos, sinFoto } = contenidoRevision(deCoche1(resultados), PUNTOS);
     expect(fotos.map((f) => [f.punto.nombre, f.ruta])).toEqual([
       ["Suelo", "id/suelo.jpg"],
       ["Cristales", "id/cristales.jpg"],
@@ -492,7 +551,7 @@ describe("revisión de un coche (DISENO §4.2)", () => {
   });
 
   it("no enseña puntos de otro coche ni puntos sin hacer", () => {
-    const { fotos, sinFoto } = contenidoRevision("c-1", PUNTOS, [{ puntoId: "volante", hecho: false, rutaFoto: null }]);
+    const { fotos, sinFoto } = contenidoRevision(deCoche1([{ puntoId: "volante", hecho: false, rutaFoto: null }]), PUNTOS);
     expect(fotos).toEqual([]);
     expect(sinFoto).toEqual([]);
   });

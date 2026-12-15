@@ -352,10 +352,14 @@ SELECT public.t_exigir('E4 un solo CHECK sobre accion',
   'hay más de un CHECK (o ninguno) sobre limpieza_eventos.accion');
 
 -- Criterio E5 (M6): las tres piezas cuentan desde revisado_en y ninguna desde limpiado_en.
+-- Desde 20261215000000_limpieza_fotos_sin_enviar.sql esas condiciones están en foto_limpieza_caduca(), que usan las tres: vale cualquiera de las dos formas.
 SELECT public.t_exigir('E5 fotos_caducadas, vaciar_fotos y la marca usan revisado_en',
-  (SELECT bool_and(prosrc ILIKE '%revisado_en < now() - interval ''90 days''%' AND prosrc NOT ILIKE '%limpiado_en < now()%'
-                   AND prosrc ILIKE '%created_at >= now() - interval ''90 days''%')
-   FROM pg_proc WHERE oid IN ('public.fotos_caducadas()'::regprocedure, 'public.vaciar_fotos(text[])'::regprocedure,
+  (SELECT bool_and(cuerpo ILIKE '%revisado_en < now() - interval ''90 days''%' AND cuerpo NOT ILIKE '%limpiado_en < now()%'
+                   AND cuerpo ILIKE '%created_at >= now() - interval ''90 days''%')
+   FROM (SELECT oid, prosrc || CASE WHEN prosrc LIKE '%foto_limpieza_caduca(%'
+                                    THEN coalesce((SELECT c.prosrc FROM pg_proc c WHERE c.oid = to_regprocedure('public.foto_limpieza_caduca(uuid, text)')), '')
+                                    ELSE '' END AS cuerpo
+         FROM pg_proc) p WHERE oid IN ('public.fotos_caducadas()'::regprocedure, 'public.vaciar_fotos(text[])'::regprocedure,
                                'public.limpieza_resultados_reglas()'::regprocedure)),
   'alguna de las tres piezas no tiene las condiciones nuevas');
 SELECT public.t_exigir('E5 limpieza_reglas sin el TODO M5',

@@ -139,7 +139,9 @@ Nota de vocabulario: la app de almacén llama «Administrador» al rol `admin` e
 | `limpieza.punto.subiendo` | Subiendo foto… | Estado del punto | |
 | `limpieza.punto.error_foto` | No se ha subido la foto. | Estado del punto, `role="alert"` | Botón «Reintentar» con `aria-label` «Reintentar la foto de {punto}». La foto queda en memoria. |
 | `limpieza.punto.error_guardar` | No se ha guardado. Vuelve a probar. | Estado del punto tras un fallo de casilla | Botón «Reintentar». El punto vuelve a su estado anterior. |
-| `limpieza.punto.foto_borrada` | Foto borrada a los 90 días | Lugar de la miniatura (fase 6) | Sin botón. |
+| `limpieza.punto.foto_borrada` | Foto borrada a los 90 días | Bajo el punto en la ficha y hueco de la foto en la revisión (fase 6) | Sin botón. Solo si es seguro que se borró (DISENO §13.2). |
+| `limpieza.punto.foto_borrada.repetir` | Foto borrada a los 90 días. Hazla otra vez. | Bajo el punto, si la limpieza se puede corregir | Con «Hacer foto» al lado y «Falta: la foto de {punto}.» en el pie. |
+| `limpieza.punto.sin_foto` | Hecho, sin foto | Bajo el punto, en solo lectura | Hoy pide foto, pero no la pedía cuando se hizo o no se puede saber. |
 | `limpieza.punto.anuncio.hecho` | {punto}, hecho | Región `aria-live` al marcar | Y «{punto}, sin hacer» al desmarcar. |
 | `limpieza.punto.anuncio.foto` | Foto de {punto} guardada | Región `aria-live` | |
 | `limpieza.punto.miniatura.alt` | Foto de {punto} | `alt` de la miniatura en la ficha | La miniatura es un botón que abre la foto con `limpieza.foto.ampliar`. |
@@ -510,3 +512,36 @@ Añadida por el agente `limpieza` en el paso 5.3 (2026-12-09). Diseño en `docs/
 | `limpieza.reasignar.confirmar` | Reasignar | Botón principal | Desactivado hasta elegir a alguien; «Reasignar» con `Loader2` mientras guarda. |
 | `limpieza.reasignar.toast` | {coche} reasignado a {persona} | Toast de éxito | Ejemplo: «Coche 2 reasignado a Empleado de prueba». |
 | `limpieza.reasignar.error` | No se ha reasignado. {motivo} | `Aviso` `role="alert"` dentro del diálogo, o toast de error si la limpieza ha cambiado (`no_existe`, `no_rechazada`, `autor_activo`) | `{motivo}`: el texto de la sección 8. |
+
+---
+
+## 15. Informe mensual en Excel (fase 6)
+
+Lo escribe el agente `limpieza` en la fase 6 (2026-12-15). Diseño en DISENO §13. Solo lo ve el jefe.
+
+### 15.1 En el historial
+
+| Clave | Texto | Dónde | Nota |
+|---|---|---|---|
+| `limpieza.informe.titulo` | Informe de {mes} de {año} | h2 de la caja, debajo de los filtros | El mes del filtro, en minúscula: «Informe de diciembre de 2026». |
+| `limpieza.informe.ayuda` | Todos los coches y estados del mes, aunque filtres la lista. | Bajo el título, `aria-describedby` del botón | Siempre visible. |
+| `limpieza.informe.descargar` | Descargar Excel | Botón | |
+| `limpieza.informe.preparando` | Preparando… | El botón mientras se prepara | Estado de carga: lleva puntos suspensivos. |
+| `limpieza.informe.preparando.anuncio` | Preparando el informe de {mes} de {año}… | Región `role="status"` | Se ve si entretanto se elige otro mes. |
+| `limpieza.informe.toast` | Informe descargado | Toast de éxito | Debajo, el nombre del archivo. |
+| `limpieza.informe.vacio` | No hay limpiezas en {mes} de {año}. No se ha descargado nada. | Región `role="status"`, bajo la caja | Texto neutro: no es un error. |
+| `limpieza.informe.error` | No se ha podido preparar el informe de {mes} de {año}. Vuelve a probar. | Aviso `role="alert"`, bajo la caja | Nunca el texto de la base de datos. |
+| `limpieza.informe.sin_conexion` | Sin conexión. Podrás descargarlo cuando vuelva la red. | En lugar de la ayuda | Botón desactivado. |
+
+### 15.2 En el archivo
+
+| Dónde | Texto |
+|---|---|
+| Nombre | Limpieza Verdnatura {año}-{mes}.xlsx |
+| Título de las hojas «Resumen» y «Detalle» | Limpieza de coches / Cada limpieza |
+| Bajo el título | {Mes} de {año} · hecho el {día} de {año} a las {hora} · por {persona} |
+| Tarjetas | COCHES (con limpiezas), TOCABAN (en el mes), APROBADAS (de {n}), ENVIADAS (por revisar), PENDIENTES (sin enviar), RECHAZADAS (por corregir), RETRASADAS (martes pasado) |
+| Tabla «Por coche» | Coche, Tocaban, Aprobadas, Enviadas, Pendientes, Rechazadas, Retrasadas; última fila, Total |
+| Notas | Tocaban: las limpiezas del mes, una por coche y martes. Son la suma de aprobadas, enviadas (por revisar), pendientes y rechazadas. / Retrasadas: las pendientes o rechazadas cuyo martes ya ha pasado. Ya están contadas en su estado. |
+| Tabla de «Detalle» | Coche, Martes, Estado, Retrasada (Sí / No), Limpió, Enviada el, Revisó, Revisada el, Comentario. Sin dato: «—» |
+| Pie de las hojas impresas | Verdnatura · Limpieza de coches |

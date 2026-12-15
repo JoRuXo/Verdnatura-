@@ -25,9 +25,12 @@ export type Punto = {
   pideFoto: boolean;
   orden: number;
   activo: boolean;
+  /** Último cambio del punto en Gestión (para `fotoBorrada`). */
+  actualizadoEn?: string;
 };
 
-export type Resultado = { puntoId: string; hecho: boolean; rutaFoto: string | null };
+/** `creadoEn` y `actualizadoEn` solo vienen de leer la limpieza (los usa `fotoBorrada`); lo recién guardado no los trae. */
+export type Resultado = { puntoId: string; hecho: boolean; rutaFoto: string | null; creadoEn?: string; actualizadoEn?: string };
 
 export type Limpieza = {
   id: string;
@@ -60,6 +63,7 @@ export const puntoDeFila = (f: Tables<"limpieza_puntos">): Punto => ({
   pideFoto: f.pide_foto,
   orden: f.orden,
   activo: f.activo,
+  actualizadoEn: f.updated_at,
 });
 
 export type FilaLimpieza = Tables<"limpiezas"> & {
@@ -78,7 +82,13 @@ export const deFila = (f: FilaLimpieza): Limpieza => ({
   revisadoEn: f.revisado_en,
   comentario: f.comentario ?? "",
   coche: f.coches ? cocheDeFila(f.coches) : { id: f.coche_id, nombre: "Coche", alias: "", orden: 0, activo: true },
-  resultados: (f.limpieza_resultados ?? []).map((r) => ({ puntoId: r.punto_id, hecho: r.hecho, rutaFoto: r.ruta_foto })),
+  resultados: (f.limpieza_resultados ?? []).map((r) => ({
+    puntoId: r.punto_id,
+    hecho: r.hecho,
+    rutaFoto: r.ruta_foto,
+    creadoEn: r.created_at,
+    actualizadoEn: r.updated_at,
+  })),
 });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -180,9 +190,35 @@ export const puntoCompleto = (p: Punto, r: Resultado | undefined) => !!r && r.he
 
 const porPunto = (resultados: Resultado[]) => new Map(resultados.map((r) => [r.puntoId, r]));
 
-export function progreso(puntos: Punto[], resultados: Resultado[]) {
+/**
+ * Puntos hechos. `cerrada` (enviada o aprobada): se envió con todo completo, así que
+ * cuenta lo marcado aunque su foto ya se haya borrado a los 90 días.
+ */
+export function progreso(puntos: Punto[], resultados: Resultado[], cerrada = false) {
   const r = porPunto(resultados);
-  return { hechos: puntos.filter((p) => puntoCompleto(p, r.get(p.id))).length, total: puntos.length };
+  return { hechos: puntos.filter((p) => (cerrada ? !!r.get(p.id)?.hecho : puntoCompleto(p, r.get(p.id)))).length, total: puntos.length };
+}
+
+const DIA_MS = 86_400_000;
+// Una fecha que falta da NaN, y con NaN toda comparación es falsa: con la duda, no se dice nada
+const ms = (iso: string | null | undefined) => Date.parse(iso ?? "");
+
+/**
+ * Si un punto hecho tuvo foto y se borró a los 90 días (`vaciar_fotos()`). La base de datos
+ * deja la ruta vacía, igual que en un punto que no pedía foto cuando se hizo: se distinguen
+ * por las fechas, y solo se dice que se borró cuando es seguro.
+ * - Enviada o aprobada: nadie puede tocar sus resultados salvo `vaciar_fotos()`, y nunca
+ *   antes de 90 días. Si el resultado cambió después, fue eso.
+ * - Pendiente o rechazada: el empleado también los cambia. Pero un punto que pide foto no se
+ *   puede marcar sin ella: si al cambiar el resultado ya la pedía (el punto no se ha tocado
+ *   desde entonces) y el resultado era de hacía 90 días, la foto se borró. Se deja un día de
+ *   margen: el resultado se guarda un poco después de subir la foto.
+ */
+export function fotoBorrada(l: { estado: EstadoLimpieza; limpiadoEn: string | null }, punto: Punto, r: Resultado | undefined): boolean {
+  if (!r?.hecho || r.rutaFoto?.trim()) return false;
+  const cambio = ms(r.actualizadoEn);
+  if (l.estado === "enviada" || l.estado === "aprobada") return cambio - ms(l.limpiadoEn) >= 90 * DIA_MS;
+  return punto.pideFoto && ms(punto.actualizadoEn) <= cambio && cambio - ms(r.creadoEn) >= 89 * DIA_MS;
 }
 
 /** Puntos que faltan para poder enviar, en orden. */
@@ -376,20 +412,22 @@ export type FotoRevision = { punto: Punto; ruta: string };
 
 /**
  * Qué se enseña en la revisión de un coche: una foto grande por punto hecho con foto y,
- * debajo, los hechos sin foto. `puntos` son todos los del coche, también los dados de
- * baja: uno de baja con resultado guardado se sigue viendo (trampa T4).
+ * debajo, los hechos sin foto. `borradas`: los que la tuvieron y se borró a los 90 días.
+ * `puntos` son todos los del coche, también los dados de baja: uno de baja con resultado
+ * guardado se sigue viendo (trampa T4).
  */
-export function contenidoRevision(cocheId: string, puntos: Punto[], resultados: Resultado[]) {
-  const r = porPunto(resultados);
+export function contenidoRevision(l: Pick<Limpieza, "cocheId" | "estado" | "limpiadoEn" | "resultados">, puntos: Punto[]) {
+  const r = porPunto(l.resultados);
   const hechos = puntos
-    .filter((p) => (p.cocheId == null || p.cocheId === cocheId) && r.get(p.id)?.hecho)
+    .filter((p) => (p.cocheId == null || p.cocheId === l.cocheId) && r.get(p.id)?.hecho)
     .sort(ordenPuntos);
   const fotos: FotoRevision[] = hechos.flatMap((p) => {
     const ruta = r.get(p.id)?.rutaFoto?.trim();
     return ruta ? [{ punto: p, ruta }] : [];
   });
-  const sinFoto = hechos.filter((p) => !r.get(p.id)?.rutaFoto?.trim());
-  return { fotos, sinFoto };
+  const borradas = hechos.filter((p) => fotoBorrada(l, p, r.get(p.id)));
+  const sinFoto = hechos.filter((p) => !r.get(p.id)?.rutaFoto?.trim() && !borradas.includes(p));
+  return { fotos, borradas, sinFoto };
 }
 
 /** Nombre de un punto en la revisión: los dados de baja lo dicen (trampa T4). */
@@ -516,6 +554,12 @@ export function rangoMes(mes: string): { desde: string; hasta: string } {
 export function nombreMes(mes: string): string {
   const [a, m] = mes.split("-").map(Number);
   return `${conMayuscula(MESES[m - 1])} ${a}`;
+}
+
+/** «diciembre de 2026», dentro de una frase (informe mensual). */
+export function mesEnFrase(mes: string): string {
+  const [a, m] = mes.split("-").map(Number);
+  return `${MESES[m - 1]} de ${a}`;
 }
 
 /**

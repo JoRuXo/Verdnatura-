@@ -14,6 +14,8 @@ const bd = vi.hoisted(() => ({
   tablas: {} as Record<string, Fila[]>,
   errorHistorial: null as unknown,
   errorReasignar: null as unknown,
+  /** Filas que da la API como mucho en cada respuesta. */
+  tope: 1000,
   lecturas: [] as string[],
   columnas: [] as string[],
   rpc: [] as { nombre: string; args: unknown }[],
@@ -31,9 +33,10 @@ vi.mock("@/integrations/supabase/client", () => {
     for (const [campo, asc] of [...q.orden].reverse()) {
       filas = [...filas].sort((a, b) => String(a[campo]).localeCompare(String(b[campo])) * (asc ? 1 : -1));
     }
-    filas = filas.slice(q.desde, q.hasta + 1);
+    const count = filas.length;
+    filas = filas.slice(q.desde, Math.min(q.hasta + 1, q.desde + bd.tope));
     if (q.uno) return { data: structuredClone(filas[0] ?? null), error: null };
-    return { data: structuredClone(filas), error: null };
+    return { data: structuredClone(filas), count, error: null };
   };
 
   const consulta = (tabla: string) => {
@@ -96,9 +99,15 @@ vi.mock("@/auth/sesion", () => ({
 vi.mock("@/components/BarraSuperior", () => ({ BarraSuperior: () => <header>Barra</header> }));
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
+// El Excel de verdad lo mira excel.test.ts; aquí, qué se le pide y qué se descarga
+const excel = vi.hoisted(() => ({ crearExcelLimpieza: vi.fn(async (..._a: unknown[]) => new ArrayBuffer(8)), descargar: vi.fn() }));
+vi.mock("../excel", () => ({ crearExcelLimpieza: excel.crearExcelLimpieza }));
+vi.mock("@/exportar/miniaturas", () => ({ descargar: excel.descargar }));
+vi.mock("@/exportar/marca", () => ({ cargarMarca: async () => ({ logo: "data:image/png;base64,AAAA" }) }));
 
 import PaginaLimpieza from "../PaginaLimpieza";
-import { mesActual, semanaActual, semanaDe } from "../modelo";
+import { mesActual, mesEnFrase, semanaActual, semanaDe } from "../modelo";
+import type { InformeMes } from "../informe";
 
 beforeAll(() => {
   // Radix (Select, Dialog) necesita esto y jsdom no lo trae
@@ -164,7 +173,8 @@ const PERFILES = [
   perfil("p-antiguo", "Empleado antiguo", "limpieza", false),
   perfil("p-almacen", "Persona del almacén", "equipo"),
 ];
-const hace = (horas: number) => new Date(Date.now() - horas * 3_600_000).toISOString();
+// En segundos y no en horas: de madrugada, hace 3 horas ya no es «hoy»
+const hace = (segundos: number) => new Date(Date.now() - segundos * 1000).toISOString();
 
 function Donde() {
   const l = useLocation();
@@ -229,11 +239,14 @@ beforeEach(() => {
     },
     errorHistorial: null,
     errorReasignar: null,
+    tope: 1000,
     lecturas: [],
     rpc: [],
   });
   toast.success.mockClear();
   toast.error.mockClear();
+  excel.crearExcelLimpieza.mockClear();
+  excel.descargar.mockClear();
   Object.defineProperty(navigator, "onLine", { value: true, configurable: true });
 });
 afterEach(() => vi.useRealTimers());
@@ -493,5 +506,104 @@ describe("reasignar una rechazada (M5)", () => {
     expect(await screen.findByText("La limpió otra persona. No puedes cambiarla desde aquí.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Reasignar/ })).not.toBeInTheDocument();
     expect(bd.lecturas).not.toContain("perfiles");
+  });
+});
+
+// ---------------------------------------------------------------------------
+describe("informe mensual en Excel (DISENO §13)", () => {
+  const descargar = () => screen.getByRole("button", { name: "Descargar Excel" });
+  const informe = () => excel.crearExcelLimpieza.mock.calls[0][0] as InformeMes;
+
+  beforeEach(() => {
+    bd.rol = "admin";
+    bd.yo = "p-jefe";
+  });
+
+  it("el empleado no lo ve", async () => {
+    bd.rol = "limpieza";
+    bd.yo = "p-empleado";
+    abrir("/limpieza/historial");
+    await waitFor(() => fila("Coche 2"));
+    expect(screen.queryByRole("button", { name: "Descargar Excel" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Informe de/)).not.toBeInTheDocument();
+  });
+
+  it("sin elegir mes, dice que es el mes en curso y descarga ese", async () => {
+    abrir("/limpieza/historial");
+    expect(await screen.findByRole("heading", { level: 2, name: `Informe de ${mesEnFrase(MES)}` })).toBeInTheDocument();
+    fireEvent.click(descargar());
+    // Mientras, lo dice, no se puede pulsar otra vez y no pierde el foco (no es `disabled`)
+    const preparando = screen.getByRole("button", { name: "Preparando…" });
+    expect(preparando).toHaveAttribute("aria-disabled", "true");
+    expect(preparando).not.toBeDisabled();
+    fireEvent.click(preparando);
+    expect(screen.getByText(`Preparando el informe de ${mesEnFrase(MES)}…`).closest('[role="status"]')).not.toBeNull();
+
+    await waitFor(() => expect(excel.descargar).toHaveBeenCalledWith(expect.any(Blob), `Limpieza Verdnatura ${MES}.xlsx`));
+    expect(excel.crearExcelLimpieza).toHaveBeenCalledTimes(1);
+    expect(informe()).toMatchObject({ mes: MES, autor: "Persona de prueba", total: { tocaban: 4, aprobadas: 1, enviadas: 1, pendientes: 1, rechazadas: 1 } });
+    await waitFor(() => expect(descargar()).toBeEnabled());
+    expect(toast.success).toHaveBeenCalledWith("Informe descargado", expect.objectContaining({ description: `Limpieza Verdnatura ${MES}.xlsx` }));
+    // Sin las notas del coche
+    for (const c of bd.columnas) expect(c).not.toMatch(/notas|coches\(\*\)/);
+  });
+
+  it("trae todo el mes: ni la página del historial, ni los filtros de coche y estado, ni el tope de la API lo recortan", async () => {
+    bd.tope = 20;
+    for (let n = 100; n < 150; n++) {
+      bd.tablas.limpiezas.push(limpieza(n, { estado: "aprobada", limpiado_por: "p-empleado", revisado_por: "p-jefe" }));
+      bd.tablas.limpieza_eventos.push(evento(n, "enviada", hace(3)), evento(n, "aprobada", hace(2)));
+    }
+    abrir(`/limpieza/historial?coche=${idCoche(2)}&estado=rechazada`);
+    await waitFor(() => fila("Coche 2"));
+    fireEvent.click(descargar());
+    await waitFor(() => expect(excel.descargar).toHaveBeenCalled());
+    expect(informe().total.tocaban).toBe(54);
+    expect(informe().detalle.filter((f) => f.reviso?.autor === "Jefe de prueba")).toHaveLength(52);
+  });
+
+  it("con otro mes elegido, descarga ese", async () => {
+    const mes = DEL_MES_ANTERIOR.slice(0, 7);
+    abrir(`/limpieza/historial?mes=${mes}`);
+    expect(await screen.findByRole("heading", { level: 2, name: `Informe de ${mesEnFrase(mes)}` })).toBeInTheDocument();
+    fireEvent.click(descargar());
+    await waitFor(() => expect(excel.descargar).toHaveBeenCalledWith(expect.any(Blob), `Limpieza Verdnatura ${mes}.xlsx`));
+    expect(informe().total.tocaban).toBe(1);
+  });
+
+  it("un mes sin limpiezas lo dice y no descarga nada; al elegir otro mes, el aviso se va", async () => {
+    abrir("/limpieza/historial?mes=2020-02");
+    fireEvent.click(await screen.findByRole("button", { name: "Descargar Excel" }));
+    expect(await screen.findByText("No hay limpiezas en febrero de 2020. No se ha descargado nada.")).toBeInTheDocument();
+    expect(excel.descargar).not.toHaveBeenCalled();
+    expect(excel.crearExcelLimpieza).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Quitar filtros" }));
+    await waitFor(() => expect(screen.queryByText(/No se ha descargado nada/)).not.toBeInTheDocument());
+  });
+
+  it("si falla, lo dice y se puede volver a probar", async () => {
+    const aviso = vi.spyOn(console, "warn").mockImplementation(() => {});
+    abrir("/limpieza/historial");
+    await waitFor(() => fila("Coche 2"));
+    bd.errorHistorial = { message: "fallo interno" };
+    fireEvent.click(descargar());
+    const alerta = await screen.findByRole("alert");
+    expect(alerta).toHaveTextContent(`No se ha podido preparar el informe de ${mesEnFrase(MES)}. Vuelve a probar.`);
+    expect(alerta).not.toHaveTextContent("fallo interno");
+    expect(excel.descargar).not.toHaveBeenCalled();
+
+    bd.errorHistorial = null;
+    fireEvent.click(descargar());
+    await waitFor(() => expect(excel.descargar).toHaveBeenCalled());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    aviso.mockRestore();
+  });
+
+  it("sin conexión no se puede pulsar y explica por qué", async () => {
+    Object.defineProperty(navigator, "onLine", { value: false, configurable: true });
+    abrir("/limpieza/historial");
+    const boton = await screen.findByRole("button", { name: "Descargar Excel" });
+    expect(boton).toBeDisabled();
+    expect(boton).toHaveAccessibleDescription("Sin conexión. Podrás descargarlo cuando vuelva la red.");
   });
 });

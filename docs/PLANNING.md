@@ -34,7 +34,7 @@ Datos que se deciden al ver los coches (no bloquean): número y nombres de los c
 
 Nota: una limpieza pendiente cuyo martes ya pasó sale «Retrasada» y solo desaparece enviándola o dando de baja el coche (no existe «no procede», por decisión de Alberto).
 
-**Mejoras 1 a 5: hechas el 2026-12-15 (sin publicar hasta que Alberto confirme el push).**
+**Mejoras 1 a 5: hechas y publicadas el 2026-12-15 (commits `3162d34` y `942aeaf`).**
 - 1. Con la página ya cargada pero sin cobertura para comprobar el usuario: «No hay conexión» con «Volver a probar», sin recargar la página; al volver la red entra solo. También con la sesión caducada (antes salía el formulario de entrada) y con mala cobertura (avisa a los 10 segundos). «Salir» sin red ahora sí cierra la sesión en ese móvil. Límite: si no hay nada de red al abrir en frío, sale el error del navegador, porque la app no guarda una copia para funcionar sin conexión (sería un service worker, mejora aparte). `src/auth/sesion.tsx`, `src/auth/PantallaEntrada.tsx`.
 - 2. Del bucket `fotos-limpieza` solo se borran fotos caducadas: migración `20261216000000_limpieza_borrado_fotos.sql` y sus pruebas. Ensayada y aplicada en Supabase el 2026-12-15 (versión `20261215163200`, «limpieza_borrado_fotos»); `get_advisors`, solo el aviso previsto. Desde entonces, una foto subida por error solo se quita antes de los 90 días desde el panel de Supabase.
 - 3. «Deshacer» una aprobación vuelve al coche deshecho, desde cualquier pantalla.

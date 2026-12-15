@@ -59,7 +59,7 @@ Los permisos reales están en la base de datos (RLS y triggers). La interfaz sol
 | Enviar («Marcar como limpio») | Sí, solo en las suyas y con todo completo | Sí, solo en las suyas y con todo completo | No |
 | Aprobar o rechazar | Sí, salvo las que limpió él | No | No |
 | Reasignar una limpieza `rechazada` cuyo autor ya no tiene acceso (baja o cambio de rol), con `reasignar_limpieza()` | Sí, a una persona activa con rol `limpieza` o `admin` que no sea quien la rechazó | No | No |
-| Borrar fotos caducadas (bucket y `vaciar_fotos()`). Las vigentes no las borra nadie desde la app: lo impide la política del bucket desde la migración `20261216000000`, pendiente de aplicar | Sí | No | No |
+| Borrar fotos caducadas (bucket y `vaciar_fotos()`). Las vigentes no las borra nadie desde la app: lo impide la política del bucket desde la migración `20261216000000` | Sí | No | No |
 | Informe Excel de Limpieza | Sí | No | No |
 | Gestionar usuarios y asignar el rol `limpieza` | Sí (tras publicar la fase 3) | No | No |
 
@@ -129,7 +129,7 @@ Todas las fases cierran igual: `npm test`, `npm run lint` y `npm run build` en v
 - [ ] Hay un trabajo de pg_cron programado para los martes que llama a `preparar_semana_interna()`.
 - [ ] `limpieza_eventos` guarda una fila al enviar, aprobar y rechazar (con el comentario y el autor de `autor_peticion()`). Solo la escribe el trigger; ningún rol inserta, cambia ni borra desde la app. Se lee con `en_limpieza()`.
 - [ ] La tabla `historial`, su CHECK y su política quedan como están.
-- [ ] El bucket `fotos-limpieza` es privado, admite hasta 10 MB y solo jpeg y webp. Lee `en_limpieza()`, sube `limpieza` o `admin`, borra solo `admin` (y solo fotos caducadas, desde la migración `20261216000000`, pendiente de aplicar) y no tiene política de `UPDATE`.
+- [ ] El bucket `fotos-limpieza` es privado, admite hasta 10 MB y solo jpeg y webp. Lee `en_limpieza()`, sube `limpieza` o `admin`, borra solo `admin` (y solo fotos caducadas, desde la migración `20261216000000`) y no tiene política de `UPDATE`.
 - [ ] `fotos_caducadas()` solo responde al `admin` y devuelve solo rutas de limpiezas `aprobada` o `rechazada` cuyo `limpiado_en` tiene más de 90 días. Las `enviada` sin revisar no salen. (M6 cambia el cálculo: ver «Cambios M5 y M6».)
 - [ ] `vaciar_fotos(rutas)` es `SECURITY DEFINER`, solo responde al `admin` y solo vacía `ruta_foto` de las rutas que devolvería `fotos_caducadas()`.
 - [ ] `limpiezas` y `limpieza_resultados` están en la publicación de tiempo real.

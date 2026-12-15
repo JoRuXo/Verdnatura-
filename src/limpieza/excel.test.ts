@@ -28,7 +28,7 @@ const alta = (d: DatosMes, coche: number, semana: string, estado: Limpieza["esta
     revisadoPor: null,
     revisadoEn: null,
     comentario: estado === "rechazada" ? (pasos.at(-1)?.[2] ?? "") : "",
-    coche: { id: `c-${coche}`, nombre: `Coche ${coche}`, alias: `C-0${coche}`, orden: coche, activo: true, ...o },
+    coche: { id: `c-${coche}`, nombre: `Coche ${coche}`, nombreEn: "", ilustracion: null, alias: `C-0${coche}`, orden: coche, activo: true, ...o },
     resultados: [],
   });
   for (const [accion, fecha, comentario = ""] of pasos) {

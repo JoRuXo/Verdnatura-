@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
-import { codigoDeError, ErrorLimpieza, MENSAJES, puntoDeFila, semanaActual, type Punto } from "./modelo";
+import { cocheDeFila, codigoDeError, ErrorLimpieza, MENSAJES, puntoDeFila, semanaActual, type Coche, type Punto } from "./modelo";
 
 // Datos de Gestión (solo admin): coches y puntos de la lista de limpieza.
 // Archivo propio de la fase 5 (paso 5.2): no toca modelo.ts ni useLimpieza.ts.
@@ -19,16 +19,9 @@ const claveGestion = (semana: string) => [...CLAVE_GESTION, semana] as const;
 // ---------------------------------------------------------------------------
 
 /** El coche con sus notas (el `Coche` de modelo.ts no las lleva: no se ven fuera de Gestión). */
-export type CocheGestion = { id: string; nombre: string; alias: string; notas: string; orden: number; activo: boolean };
+export type CocheGestion = Coche & { notas: string };
 
-export const cocheGestionDeFila = (f: Tables<"coches">): CocheGestion => ({
-  id: f.id,
-  nombre: f.nombre,
-  alias: f.alias,
-  notas: f.notas,
-  orden: f.orden,
-  activo: f.activo,
-});
+export const cocheGestionDeFila = (f: Tables<"coches">): CocheGestion => ({ ...cocheDeFila(f), notas: f.notas });
 
 export type DatosGestion = {
   coches: CocheGestion[];
@@ -141,9 +134,16 @@ function primera<T>(r: { data: T[] | null; error: unknown }): T {
   return r.data[0];
 }
 
-export type DatosCoche = { nombre: string; alias: string; notas: string };
+export type DatosCoche = Pick<CocheGestion, "nombre" | "nombreEn" | "ilustracion" | "alias" | "notas">;
 
-const filaCoche = (d: DatosCoche) => ({ nombre: d.nombre.trim(), alias: d.alias.trim(), notas: d.notas.trim() });
+// Sin dibujo (o sin zona, en un punto) es null: la base de datos no admite ""
+const filaCoche = (d: DatosCoche) => ({
+  nombre: d.nombre.trim(),
+  nombre_en: d.nombreEn.trim(),
+  ilustracion: d.ilustracion,
+  alias: d.alias.trim(),
+  notas: d.notas.trim(),
+});
 
 export async function crearCoche(d: DatosCoche, orden: number): Promise<CocheGestion> {
   return cocheGestionDeFila(primera(await supabase.from("coches").insert({ ...filaCoche(d), orden }).select("*")));
@@ -159,21 +159,22 @@ export async function cambiarActivoCoche(id: string, activo: boolean, orden?: nu
   return cocheGestionDeFila(primera(await supabase.from("coches").update(cambios).eq("id", id).select("*")));
 }
 
-export type DatosPunto = { nombre: string; pideFoto: boolean; cocheId: string | null };
+export type DatosPunto = Pick<Punto, "nombre" | "nombreEn" | "zona" | "pideFoto">;
 
-export async function crearPunto(d: DatosPunto, orden: number): Promise<Punto> {
-  const fila = { nombre: d.nombre.trim(), pide_foto: d.pideFoto, coche_id: d.cocheId, orden };
+const filaPunto = (d: DatosPunto) => ({ nombre: d.nombre.trim(), nombre_en: d.nombreEn.trim(), zona: d.zona, pide_foto: d.pideFoto });
+
+/** `cocheId` null: común a todos los coches. */
+export async function crearPunto(d: DatosPunto, cocheId: string | null, orden: number): Promise<Punto> {
+  const fila = { ...filaPunto(d), coche_id: cocheId, orden };
   return puntoDeFila(primera(await supabase.from("limpieza_puntos").insert(fila).select("*")));
 }
 
 /**
- * Cambia el nombre y si pide foto. A qué coche se aplica no se cambia: los
+ * Cambia los nombres, la zona y si pide foto. A qué coche se aplica no se cambia: los
  * resultados ya guardados de ese punto son de los coches a los que se aplicaba.
  */
-export async function editarPunto(id: string, d: { nombre: string; pideFoto: boolean }): Promise<Punto> {
-  return puntoDeFila(
-    primera(await supabase.from("limpieza_puntos").update({ nombre: d.nombre.trim(), pide_foto: d.pideFoto }).eq("id", id).select("*")),
-  );
+export async function editarPunto(id: string, d: DatosPunto): Promise<Punto> {
+  return puntoDeFila(primera(await supabase.from("limpieza_puntos").update(filaPunto(d)).eq("id", id).select("*")));
 }
 
 export async function cambiarPideFoto(id: string, pideFoto: boolean): Promise<Punto> {

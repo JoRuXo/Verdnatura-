@@ -1,82 +1,108 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Car, ChevronRight, ClipboardCheck, Plus } from "lucide-react";
+import { Check, ChevronRight, CircleX, ClipboardCheck, ClockAlert, Plus, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
+import { SelectorIdioma } from "@/components/SelectorIdioma";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { cn } from "@/lib/utils";
+import { nombreEn, tx, useIdioma } from "@/lib/idioma";
 import { usePerfil } from "@/auth/sesion";
 import {
   agruparSemana,
-  conMayuscula,
-  cuando,
-  distintivosDe,
-  fechaLarga,
+  lineasTarjeta,
+  nombreDistintivo,
   nombreFila,
   progreso,
   puntosDe,
-  semanaActual,
+  sePuedeEditar,
   textoPorRevisar,
+  textoQuedan,
   type Limpieza,
   type Punto,
 } from "../modelo";
 import { useEnLinea, usePrepararSemana, useSemana } from "../useLimpieza";
 import { usePorRevisar } from "../contador";
-import { AvisoAtencion, AvisoError, BandaSinConexion, Cargando, Distintivos, Vacio } from "./comunes";
+import { DibujoCoche } from "../ilustraciones/DibujoCoche";
+import { AvisoAtencion, AvisoError, BandaSinConexion, Cargando, Vacio } from "./comunes";
 import { ESPACIO_DURO } from "./anuncios";
 
 // Esta semana (/limpieza): qué coche toca y entrar en él con un toque.
-// Diseño en docs/limpieza/DISENO.md §2 y §11; textos en TEXTOS.md §3.
+// Diseño en docs/limpieza/DISENO.md §14.1 (y §2 para estados y orden); textos en TEXTOS.md §16.
 
 /** Estado que deja la navegación al volver aquí (DISENO §8: el foco vuelve a la fila de ese coche). */
 export type VueltaASemana = { desde?: string; enviada?: string } | null;
 
-const cochesLimpios = (n: number, m: number) => `${n} de ${m} ${m === 1 ? "coche limpio" : "coches limpios"}`;
+/** Línea de estado de una tarjeta, con palabras de todos los días (los distintivos se quedan en la ficha y el historial). */
+function Estado({ icono: Icono, clase, children }: { icono: LucideIcon; clase: string; children: React.ReactNode }) {
+  return (
+    <p className={cn("flex items-center gap-1.5 font-semibold", clase)}>
+      <Icono className="h-4 w-4 shrink-0" aria-hidden="true" />
+      {children}
+    </p>
+  );
+}
 
-/** Una fila de coche: toda la fila es un enlace a su ficha (DISENO §11.4). */
-function FilaCoche({ l, puntos, ahora }: { l: Limpieza; puntos: Punto[]; ahora: Date }) {
-  const delCoche = puntosDe(l.cocheId, puntos);
-  const { hechos, total } = progreso(delCoche, l.resultados);
-  const deOtraSemana = l.semana !== semanaActual(ahora);
+/** Un coche: toda la tarjeta es un enlace a su ficha, con el dibujo para reconocerlo sin leer (DISENO §14.1). */
+function TarjetaCoche({ l, puntos, ahora }: { l: Limpieza; puntos: Punto[]; ahora: Date }) {
+  const idioma = useIdioma();
+  const { hechos, total } = progreso(puntosDe(l.cocheId, puntos), l.resultados);
+  const { corregir, retrasado, martes, seguir, limpio } = lineasTarjeta(l, hechos, total, ahora, idioma);
   const idComentario = `comentario-${l.id}`;
   const conComentario = l.estado === "rechazada" && !!l.comentario.trim();
-
-  const linea =
-    l.estado === "enviada" && l.limpiadoEn
-      ? `Enviada ${cuando(l.limpiadoEn, ahora)}`
-      : l.estado === "aprobada" && l.revisadoEn
-        ? `Aprobada ${cuando(l.revisadoEn, ahora)}`
-        : `${hechos} de ${total} hechos${l.estado === "rechazada" ? " · Corregir" : ""}`;
 
   return (
     <li>
       <Link
         to={`/limpieza/ficha/${l.id}`}
         data-limpieza={l.id}
-        aria-label={nombreFila(l, hechos, total, ahora)}
+        aria-label={nombreFila(l, hechos, total, ahora, idioma)}
         aria-describedby={conComentario ? idComentario : undefined}
-        className="flex min-h-16 items-center gap-3 px-4 py-3 transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className={cn(
+          "flex min-h-[104px] items-center gap-3 rounded-[20px] border-2 p-1.5 pr-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+          limpio ? "border-correcto-borde bg-correcto-suave" : "bg-card hover:bg-accent",
+        )}
       >
-        <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
-          <Car className="h-4 w-4" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-medium">
-            <span className="min-w-0 break-words">{l.coche.nombre}</span>
-            <Distintivos lista={distintivosDe(l, ahora)} />
-          </p>
+        <DibujoCoche ilustracion={l.coche.ilustracion} className="h-[92px] w-[38%] max-w-32 shrink-0 rounded-[14px] p-1" />
+        <div className="min-w-0 flex-1 space-y-0.5 text-[15px]">
+          <p className="break-words text-lg font-semibold leading-tight">{nombreEn(l.coche, idioma)}</p>
+          {corregir && (
+            <Estado icono={CircleX} clase="text-peligro-texto">
+              {corregir}
+            </Estado>
+          )}
           {conComentario && (
-            <p id={idComentario} className="line-clamp-2 text-sm text-peligro-texto">
+            <p id={idComentario} className="line-clamp-2 text-peligro-texto">
               «{l.comentario}»
             </p>
           )}
-          {deOtraSemana && <p className="text-sm text-muted-foreground">{conMayuscula(fechaLarga(l.semana))}</p>}
-          <p className="text-sm text-muted-foreground">{linea}</p>
+          {retrasado && (
+            <Estado icono={ClockAlert} clase="text-aviso-texto">
+              {retrasado}
+            </Estado>
+          )}
+          {martes && <p className="text-muted-foreground">{martes}</p>}
+          {seguir && <p className="text-muted-foreground">{seguir}</p>}
+          {limpio && <p className="font-semibold text-correcto-texto">{limpio}</p>}
         </div>
-        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        {limpio ? (
+          <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#3e7a1d] text-white">
+            <Check className="h-5 w-5" strokeWidth={3} />
+          </span>
+        ) : (
+          <ChevronRight className="h-7 w-7 shrink-0" aria-hidden="true" />
+        )}
       </Link>
     </li>
   );
 }
+
+const Tarjetas = ({ lista, puntos, ahora }: { lista: Limpieza[]; puntos: Punto[]; ahora: Date }) => (
+  <ul className="space-y-2.5">
+    {lista.map((l) => (
+      <TarjetaCoche key={l.id} l={l} puntos={puntos} ahora={ahora} />
+    ))}
+  </ul>
+);
 
 function Grupo({ titulo, children }: { titulo: string; children: React.ReactNode }) {
   return (
@@ -89,6 +115,7 @@ function Grupo({ titulo, children }: { titulo: string; children: React.ReactNode
 
 const EstaSemana = () => {
   const { id: yo, rol } = usePerfil();
+  const idioma = useIdioma();
   const admin = rol === "admin";
   const porRevisar = usePorRevisar(yo, admin);
   const semana = useSemana();
@@ -130,38 +157,54 @@ const EstaSemana = () => {
     const antes = previos.current;
     previos.current = actuales;
     if (!antes) return;
-    const cambios = datos.limpiezas.filter((l) => antes.has(l.id) && antes.get(l.id) !== l.estado).map((l) => `${l.coche.nombre}: ${l.estado}`);
+    const cambios = datos.limpiezas.filter((l) => antes.has(l.id) && antes.get(l.id) !== l.estado).map((l) => `${nombreEn(l.coche, idioma)}: ${nombreDistintivo(l.estado, idioma).toLowerCase()}`);
     // Si el texto se repite, se añade un espacio duro para que el lector lo anuncie otra vez
     const texto = cambios.join(". ");
     if (texto) setAnuncio((previo) => (previo === texto ? texto + ESPACIO_DURO : texto));
-  }, [datos]);
+  }, [datos, idioma]);
 
-  const titulo = conMayuscula(fechaLarga(semanaActual(ahora)));
-  const resumen = grupos && grupos.total > 0 ? cochesLimpios(grupos.limpios, grupos.total) : "";
+  // Lo que le queda a quien mira: una devuelta a otra persona sale en la lista, pero no la puede hacer
+  const quedan = grupos?.porHacer.filter((l) => sePuedeEditar(l, yo)).length ?? 0;
+  let titulo = tx(idioma, "Esta semana", "This week");
+  let resumen = "";
+  if (quedan > 0) {
+    titulo = tx(idioma, "¿Cuál vas a limpiar?", "Which one will you clean?");
+    resumen = textoQuedan(quedan, idioma);
+  } else if (grupos && grupos.porHacer.length > 0) {
+    titulo = tx(idioma, "No te queda nada por hacer", "Nothing left for you to do");
+  } else if (grupos && grupos.total > 0) {
+    titulo = tx(idioma, "¡Todo limpio!", "All clean!");
+    resumen = tx(idioma, "No queda nada por hacer", "Nothing left to do");
+  }
   const hayFilas = !!grupos && grupos.porHacer.length + grupos.enviadas.length + grupos.aprobadas.length > 0;
   // TEXTOS §3 y DISENO §2.3: solo si preparar_semana() ha fallado, no hay filas de este martes y hay coches
   // También si preparar_semana() no falló pero no ha creado nada (p. ej. falló la llamada tras un alta)
   const sinPreparar = !preparar.isFetching && !!grupos && !!datos && grupos.total === 0 && datos.cochesActivos > 0;
 
+  const volverAProbar = tx(idioma, "Volver a probar", "Try again");
   let contenido: React.ReactNode;
   if (semana.isLoading) {
     contenido = <Cargando />;
   } else if (!datos || !grupos) {
     contenido = (
-      <AvisoError accion="Volver a probar" onAccion={() => void semana.refetch()}>
-        No se ha podido cargar la semana. Vuelve a probar.
+      <AvisoError accion={volverAProbar} onAccion={() => void semana.refetch()}>
+        {tx(idioma, "No se ha podido cargar la semana. Vuelve a probar.", "This week could not be loaded. Try again.")}
       </AvisoError>
     );
   } else if (!hayFilas && datos.cochesActivos === 0) {
     contenido = (
-      <Vacio titulo="Todavía no hay coches">
-        <p className="text-sm">{admin ? "Da de alta los coches para empezar a limpiar." : "Los da de alta el jefe."}</p>
+      <Vacio titulo={tx(idioma, "Todavía no hay coches", "There are no vehicles yet")}>
+        <p className="text-sm">
+          {admin
+            ? tx(idioma, "Da de alta los coches para empezar a limpiar.", "Add the vehicles to start cleaning.")
+            : tx(idioma, "Los da de alta el jefe.", "The boss adds them.")}
+        </p>
         {/* Solo el jefe: lleva a Gestión con el alta de coche abierta (DISENO §2.2) */}
         {admin && (
           <Button asChild className="mt-4 gap-2">
             <Link to="/limpieza/gestion?alta=coche">
               <Plus className="h-4 w-4" aria-hidden="true" />
-              Añadir coche
+              {tx(idioma, "Añadir coche", "Add vehicle")}
             </Link>
           </Button>
         )}
@@ -173,58 +216,40 @@ const EstaSemana = () => {
     contenido = (
       <div ref={listas} className="space-y-5">
         {sinPreparar && (
-          <AvisoAtencion accion="Volver a probar" onAccion={() => void preparar.refetch()}>
-            No se han preparado los coches de esta semana. Vuelve a probar.
+          <AvisoAtencion accion={volverAProbar} onAccion={() => void preparar.refetch()}>
+            {tx(idioma, "No se han preparado los coches de esta semana. Vuelve a probar.", "This week's vehicles are not ready. Try again.")}
           </AvisoAtencion>
         )}
 
-        {grupos.porHacer.length > 0 ? (
-          <Grupo titulo="Por hacer">
-            <ul className="divide-y overflow-hidden rounded-xl border">
-              {grupos.porHacer.map((l) => (
-                <FilaCoche key={l.id} l={l} puntos={datos.puntos} ahora={ahora} />
-              ))}
-            </ul>
+        {grupos.porHacer.length > 0 && (
+          <Grupo titulo={tx(idioma, "Por hacer", "To do")}>
+            <Tarjetas lista={grupos.porHacer} puntos={datos.puntos} ahora={ahora} />
           </Grupo>
-        ) : (
-          grupos.total > 0 && (
-            <Vacio titulo="Todo limpio esta semana">
-              <p className="text-sm">No queda nada por hacer. Lo enviado se revisa cuando el jefe pueda.</p>
-            </Vacio>
-          )
         )}
 
         {grupos.enviadas.length > 0 && (
-          <Grupo titulo="Enviadas">
-            <ul className="divide-y overflow-hidden rounded-xl border">
-              {grupos.enviadas.map((l) => (
-                <FilaCoche key={l.id} l={l} puntos={datos.puntos} ahora={ahora} />
-              ))}
-            </ul>
+          <Grupo titulo={tx(idioma, "Enviadas", "Sent")}>
+            <Tarjetas lista={grupos.enviadas} puntos={datos.puntos} ahora={ahora} />
           </Grupo>
         )}
 
         {grupos.aprobadas.length > 0 && (
-          <Grupo titulo="Aprobadas">
+          <Grupo titulo={tx(idioma, "Aprobadas", "Approved")}>
             {grupos.aprobadas.length > 3 ? (
               <Collapsible open={verAprobadas} onOpenChange={setVerAprobadas} className="space-y-2">
                 <CollapsibleTrigger asChild>
-                  <Button variant="outline">{verAprobadas ? "Ocultar aprobadas" : `Ver aprobadas (${grupos.aprobadas.length})`}</Button>
+                  <Button variant="outline">
+                    {verAprobadas
+                      ? tx(idioma, "Ocultar aprobadas", "Hide approved")
+                      : tx(idioma, `Ver aprobadas (${grupos.aprobadas.length})`, `See approved (${grupos.aprobadas.length})`)}
+                  </Button>
                 </CollapsibleTrigger>
                 <CollapsibleContent>
-                  <ul className="divide-y overflow-hidden rounded-xl border">
-                    {grupos.aprobadas.map((l) => (
-                      <FilaCoche key={l.id} l={l} puntos={datos.puntos} ahora={ahora} />
-                    ))}
-                  </ul>
+                  <Tarjetas lista={grupos.aprobadas} puntos={datos.puntos} ahora={ahora} />
                 </CollapsibleContent>
               </Collapsible>
             ) : (
-              <ul className="divide-y overflow-hidden rounded-xl border">
-                {grupos.aprobadas.map((l) => (
-                  <FilaCoche key={l.id} l={l} puntos={datos.puntos} ahora={ahora} />
-                ))}
-              </ul>
+              <Tarjetas lista={grupos.aprobadas} puntos={datos.puntos} ahora={ahora} />
             )}
           </Grupo>
         )}
@@ -234,28 +259,28 @@ const EstaSemana = () => {
 
   return (
     <>
-      <BandaSinConexion visible={!enLinea}>Sin conexión. Lo que ves puede no estar al día.</BandaSinConexion>
+      <BandaSinConexion visible={!enLinea}>{tx(idioma, "Sin conexión. Lo que ves puede no estar al día.", "No connection. This may not be up to date.")}</BandaSinConexion>
       <main className="mx-auto max-w-3xl space-y-5 px-4 py-5 sm:py-6">
+        <SelectorIdioma />
         <div className="space-y-1">
-          <h1 ref={h1} tabIndex={-1} className="text-2xl font-bold focus:outline-none">
+          <h1 ref={h1} tabIndex={-1} className="text-[26px] font-bold leading-tight focus:outline-none">
             {titulo}
           </h1>
-          {resumen && <p className="text-sm text-muted-foreground">{resumen}</p>}
+          {resumen && <p className="text-[17px] text-muted-foreground">{resumen}</p>}
         </div>
         {/* Detrás del primer bloque: delante, `space-y-5` le pondría 20 px de más por arriba */}
         <p aria-live="polite" className="sr-only">
           {anuncio}
         </p>
-        {grupos && grupos.total > 0 && <Progress value={(grupos.limpios / grupos.total) * 100} aria-label={resumen} />}
         {/* Solo el jefe, si hay: «3 limpiezas por revisar → Ir a revisar» (DISENO §2.1 y §11.5; sin pastilla, el número va en el texto) */}
         {porRevisar > 0 && (
           <Link
             to="/limpieza/revisar"
-            className="group flex w-full items-center gap-3 rounded-xl border bg-muted/40 p-3 text-left text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+            className="group flex min-h-11 w-full items-center gap-3 rounded-xl border bg-muted/40 p-3 text-left text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
             <ClipboardCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="flex-1">{textoPorRevisar(porRevisar)}</span>{" "}
-            <span className="font-semibold underline-offset-2 group-hover:underline">Ir a revisar</span>
+            <span className="flex-1">{textoPorRevisar(porRevisar, idioma)}</span>{" "}
+            <span className="font-semibold underline-offset-2 group-hover:underline">{tx(idioma, "Ir a revisar", "Go to review")}</span>
           </Link>
         )}
         {contenido}

@@ -4,6 +4,7 @@ import { Car, FileDown, History, Map as IconoMapa, Package, Plus, type LucideIco
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { tx, useIdioma } from "@/lib/idioma";
 import { Logo } from "@/components/Logo";
 import { MenuGeneral } from "@/components/MenuGeneral";
 import { DialogoExportar } from "@/exportar/DialogoExportar";
@@ -113,6 +114,7 @@ function Pestana({ activo, icono: Icono, nombre, destacada, contador = 0, a, onC
 export function BarraSuperior({ menu, className }: { menu?: ReactNode; className?: string }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
+  const idioma = useIdioma();
   const { id, rol } = usePerfil();
   const [exportando, setExportando] = useState(false);
   const actual = apartadoDe(pathname);
@@ -134,7 +136,7 @@ export function BarraSuperior({ menu, className }: { menu?: ReactNode; className
         <div className="flex h-14 items-center gap-3 px-3 sm:h-16 sm:gap-2 sm:px-5 lg:gap-4">
           <Link
             to={inicioDe(rol)}
-            aria-label={almacen ? "Verdnatura, mapa de la nave" : "Verdnatura, Limpieza"}
+            aria-label={almacen ? "Verdnatura, mapa de la nave" : tx(idioma, "Verdnatura, Limpieza", "Verdnatura, Cleaning")}
             className="mr-1 shrink-0 sm:mr-3"
           >
             <Logo className="h-5 sm:h-6" />

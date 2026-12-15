@@ -2,6 +2,7 @@ import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
 
+import { idiomaDeLaPantalla, tx } from "@/lib/idioma";
 import { cn } from "@/lib/utils";
 import { cerrarClase } from "@/components/ui/cerrar";
 
@@ -46,7 +47,7 @@ const DialogContent = React.forwardRef<
       {/* La X tiene que seguir siendo el último button hijo: Buscador y Paneles la ajustan con [&>button:last-child] */}
       <DialogPrimitive.Close className={cerrarClase}>
         <X className="h-4 w-4" aria-hidden="true" />
-        <span className="sr-only">Cerrar</span>
+        <span className="sr-only">{tx(idiomaDeLaPantalla(), "Cerrar", "Close")}</span>
       </DialogPrimitive.Close>
     </DialogPrimitive.Content>
   </DialogPortal>

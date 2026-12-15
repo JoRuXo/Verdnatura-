@@ -61,5 +61,6 @@ describe("contador de pendientes de revisar", () => {
   it("el número va en el nombre accesible: «Limpieza, 3 por revisar»", () => {
     expect(conPorRevisar("Limpieza", 3)).toBe("Limpieza, 3 por revisar");
     expect(conPorRevisar("Limpieza", 0)).toBe("Limpieza");
+    expect(conPorRevisar("Review", 3, "en")).toBe("Review, 3 to review");
   });
 });

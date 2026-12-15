@@ -29,6 +29,7 @@ import {
   type CocheGestion,
   type DatosGestion,
 } from "../useGestion";
+import { aZona, NOMBRE_ZONA, ZONAS, type Zona } from "../ilustraciones/catalogo";
 import { AvisoError, Vacio } from "./comunes";
 import { BotonesOrden, DESACTIVADO, DialogoBaja, Grupo, MenuFila, OPCION, OPCION_PELIGRO } from "./GestionComunes";
 
@@ -40,6 +41,8 @@ const ANADIR = "[data-anadir]";
 const opciones = (id: string) => `[data-opciones="${id}"]`;
 /** Valor del selector para los puntos comunes (los coches van por su id). */
 const COMUNES = "comunes";
+/** Valor del selector de zona cuando no hay ninguna (Radix no admite ""). */
+const SIN_ZONA = "ninguna";
 /** El interruptor se ve igual (24 px de alto); el `after` alarga su objetivo táctil a 44 × 44 px, contando el borde de 2 px. */
 const OBJETIVO_44 = "relative after:absolute after:-inset-x-0.5 after:-inset-y-3";
 
@@ -66,6 +69,8 @@ function DialogoPunto({
   onGuardado: (p: Punto, nuevo: boolean) => Promise<void>;
 }) {
   const [nombre, setNombre] = useState("");
+  const [nombreEn, setNombreEn] = useState("");
+  const [zona, setZona] = useState<Zona | null>(null);
   const [pideFoto, setPideFoto] = useState(false);
   const [aplica, setAplica] = useState(COMUNES);
   const [errorNombre, setErrorNombre] = useState<string | null>(null);
@@ -76,13 +81,20 @@ function DialogoPunto({
   useEffect(() => {
     if (!abierto) return;
     setNombre(punto?.nombre ?? "");
+    setNombreEn(punto?.nombreEn ?? "");
+    setZona(punto?.zona ?? null);
     setPideFoto(punto?.pideFoto ?? false);
     setAplica(punto ? (punto.cocheId ?? COMUNES) : lista);
     setErrorNombre(null);
     setError(null);
   }, [abierto, punto, lista]);
 
-  const sucio = abierto && (nombre !== (punto?.nombre ?? "") || pideFoto !== (punto?.pideFoto ?? false));
+  const sucio =
+    abierto &&
+    (nombre !== (punto?.nombre ?? "") ||
+      nombreEn !== (punto?.nombreEn ?? "") ||
+      zona !== (punto?.zona ?? null) ||
+      pideFoto !== (punto?.pideFoto ?? false));
   useAvisoAlSalir(sucio || guardando);
 
   const guardar = async () => {
@@ -96,9 +108,8 @@ function DialogoPunto({
     setError(null);
     setGuardando(true);
     try {
-      const guardado = punto
-        ? await editarPunto(punto.id, { nombre, pideFoto })
-        : await crearPunto({ nombre, pideFoto, cocheId: aplica === COMUNES ? null : aplica }, orden);
+      const datos = { nombre, nombreEn, zona, pideFoto };
+      const guardado = punto ? await editarPunto(punto.id, datos) : await crearPunto(datos, aplica === COMUNES ? null : aplica, orden);
       await onGuardado(guardado, !punto);
       onCerrar();
     } catch (e) {
@@ -153,6 +164,45 @@ function DialogoPunto({
                 {errorNombre}
               </p>
             )}
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="punto-nombre-en">Nombre en inglés (opcional)</Label>
+            <Input
+              id="punto-nombre-en"
+              lang="en"
+              value={nombreEn}
+              onChange={(e) => setNombreEn(e.target.value)}
+              maxLength={80}
+              autoComplete="off"
+              aria-describedby="punto-nombre-en-ayuda"
+              className="h-11"
+            />
+            <p id="punto-nombre-en-ayuda" className="text-xs text-muted-foreground">
+              Lo ve quien usa la app en inglés. Si lo dejas vacío, sale el nombre en español.
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="punto-zona">Zona del dibujo (opcional)</Label>
+            <Select value={zona ?? SIN_ZONA} onValueChange={(v) => setZona(aZona(v))}>
+              <SelectTrigger id="punto-zona" className="h-11" aria-describedby="punto-zona-ayuda">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={SIN_ZONA} className="min-h-11">
+                  Sin zona
+                </SelectItem>
+                {ZONAS.map((z) => (
+                  <SelectItem key={z} value={z} className="min-h-11">
+                    {NOMBRE_ZONA[z]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p id="punto-zona-ayuda" className="text-xs text-muted-foreground">
+              Parte del coche que se señala en este paso. Si su dibujo no la tiene, sale el coche entero.
+            </p>
           </div>
 
           <div className="flex items-start justify-between gap-3">

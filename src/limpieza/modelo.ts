@@ -1,9 +1,13 @@
 import { ArrowRightLeft, CircleCheck, CircleDashed, CircleX, ClockAlert, Send, UserRound, type LucideIcon } from "lucide-react";
 import type { Tables } from "@/integrations/supabase/types";
+import { nombreEn, tx, type Idioma } from "@/lib/idioma";
+import { aIlustracion, aZona, type Ilustracion, type Zona } from "./ilustraciones/catalogo";
 
 // Limpieza de coches eléctricos: filas, estados y reglas puras (docs/limpieza/FICHA.md).
 // Las reglas de verdad las garantiza la base de datos (trigger limpieza_reglas y
 // RLS); aquí solo se calculan para que la interfaz las refleje antes de preguntar.
+// Los textos que ve quien limpia reciben el idioma como último parámetro; por defecto,
+// español: así salen Revisar, Gestión y el informe, que no están traducidos.
 
 // ---------------------------------------------------------------------------
 // Filas
@@ -15,13 +19,27 @@ export type EstadoLimpieza = "pendiente" | "enviada" | "aprobada" | "rechazada";
 export const aEstado = (valor: string): EstadoLimpieza =>
   valor === "enviada" || valor === "aprobada" || valor === "rechazada" ? valor : "pendiente";
 
-export type Coche = { id: string; nombre: string; alias: string; orden: number; activo: boolean };
+export type Coche = {
+  id: string;
+  nombre: string;
+  /** "" = sin traducir: se enseña `nombre` (`nombreEn()` de src/lib/idioma.ts). */
+  nombreEn: string;
+  /** null = sin dibujo. */
+  ilustracion: Ilustracion | null;
+  alias: string;
+  orden: number;
+  activo: boolean;
+};
 
 export type Punto = {
   id: string;
   /** null = común a todos los coches. */
   cocheId: string | null;
   nombre: string;
+  /** "" = sin traducir. */
+  nombreEn: string;
+  /** Parte del dibujo que se señala en su paso; null = ninguna. */
+  zona: Zona | null;
   pideFoto: boolean;
   orden: number;
   activo: boolean;
@@ -51,15 +69,26 @@ export type Limpieza = {
  * Columnas de un coche fuera de Gestión. Sin `notas`: son del jefe y no tienen que viajar
  * al móvil del empleado. Se piden una a una, nunca `coches(*)`.
  */
-export const COLUMNAS_COCHE = "id, nombre, alias, orden, activo";
-export type FilaCoche = Pick<Tables<"coches">, "id" | "nombre" | "alias" | "orden" | "activo">;
+export const COLUMNAS_COCHE = "id, nombre, nombre_en, ilustracion, alias, orden, activo";
+export type FilaCoche = Pick<Tables<"coches">, "id" | "nombre" | "nombre_en" | "ilustracion" | "alias" | "orden" | "activo">;
 
-export const cocheDeFila = (f: FilaCoche): Coche => ({ id: f.id, nombre: f.nombre, alias: f.alias, orden: f.orden, activo: f.activo });
+export const cocheDeFila = (f: FilaCoche): Coche => ({
+  id: f.id,
+  nombre: f.nombre,
+  nombreEn: f.nombre_en ?? "",
+  // Un dibujo o una zona que esta versión de la app no conoce: sin dibujo, sin zona
+  ilustracion: aIlustracion(f.ilustracion),
+  alias: f.alias,
+  orden: f.orden,
+  activo: f.activo,
+});
 
 export const puntoDeFila = (f: Tables<"limpieza_puntos">): Punto => ({
   id: f.id,
   cocheId: f.coche_id,
   nombre: f.nombre,
+  nombreEn: f.nombre_en ?? "",
+  zona: aZona(f.zona),
   pideFoto: f.pide_foto,
   orden: f.orden,
   activo: f.activo,
@@ -81,7 +110,7 @@ export const deFila = (f: FilaLimpieza): Limpieza => ({
   revisadoPor: f.revisado_por,
   revisadoEn: f.revisado_en,
   comentario: f.comentario ?? "",
-  coche: f.coches ? cocheDeFila(f.coches) : { id: f.coche_id, nombre: "Coche", alias: "", orden: 0, activo: true },
+  coche: f.coches ? cocheDeFila(f.coches) : { id: f.coche_id, nombre: "Coche", nombreEn: "Vehicle", ilustracion: null, alias: "", orden: 0, activo: true },
   resultados: (f.limpieza_resultados ?? []).map((r) => ({
     puntoId: r.punto_id,
     hecho: r.hecho,
@@ -146,33 +175,38 @@ export const esRetrasada = (l: { estado: EstadoLimpieza; semana: string }, ahora
 
 const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
-/** «martes 8 de diciembre». */
-export function fechaLarga(dia: string): string {
+/** «8 de diciembre» / «8 December». */
+const diaYMes = (f: Date, idioma: Idioma) => tx(idioma, `${f.getUTCDate()} de ${MESES[f.getUTCMonth()]}`, `${f.getUTCDate()} ${MONTHS[f.getUTCMonth()]}`);
+
+/** «martes 8 de diciembre» / «Tuesday 8 December». */
+export function fechaLarga(dia: string, idioma: Idioma = "es"): string {
   const f = aFecha(dia);
-  return `${DIAS[f.getUTCDay()]} ${f.getUTCDate()} de ${MESES[f.getUTCMonth()]}`;
+  return `${tx(idioma, DIAS[f.getUTCDay()], DAYS[f.getUTCDay()])} ${diaYMes(f, idioma)}`;
 }
 
 export const conMayuscula = (texto: string) => texto.charAt(0).toUpperCase() + texto.slice(1);
 
 /** «hoy a las 10:42» o «el 1 de diciembre a las 17:10» (TEXTOS §0: nunca «ayer»). */
-export function cuando(iso: string, ahora: Date = new Date()): string {
+export function cuando(iso: string, ahora: Date = new Date(), idioma: Idioma = "es"): string {
   const instante = new Date(iso);
   const dia = diaEnAmsterdam(instante);
   const hora = horaEnAmsterdam(instante);
-  if (dia === diaEnAmsterdam(ahora)) return `hoy a las ${hora}`;
-  const f = aFecha(dia);
-  return `el ${f.getUTCDate()} de ${MESES[f.getUTCMonth()]} a las ${hora}`;
+  if (dia === diaEnAmsterdam(ahora)) return tx(idioma, `hoy a las ${hora}`, `today at ${hora}`);
+  const fecha = diaYMes(aFecha(dia), idioma);
+  return tx(idioma, `el ${fecha} a las ${hora}`, `on ${fecha} at ${hora}`);
 }
 
 /** «hoy a las 12:05» o «el martes 8 a las 12:05» (banda de aprobada de la ficha). */
-export function cuandoConDia(iso: string, ahora: Date = new Date()): string {
+export function cuandoConDia(iso: string, ahora: Date = new Date(), idioma: Idioma = "es"): string {
   const instante = new Date(iso);
   const dia = diaEnAmsterdam(instante);
   const hora = horaEnAmsterdam(instante);
-  if (dia === diaEnAmsterdam(ahora)) return `hoy a las ${hora}`;
+  if (dia === diaEnAmsterdam(ahora)) return tx(idioma, `hoy a las ${hora}`, `today at ${hora}`);
   const f = aFecha(dia);
-  return `el ${DIAS[f.getUTCDay()]} ${f.getUTCDate()} a las ${hora}`;
+  return tx(idioma, `el ${DIAS[f.getUTCDay()]} ${f.getUTCDate()} a las ${hora}`, `on ${DAYS[f.getUTCDay()]} ${f.getUTCDate()} at ${hora}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -221,6 +255,14 @@ export function fotoBorrada(l: { estado: EstadoLimpieza; limpiadoEn: string | nu
   return punto.pideFoto && ms(punto.actualizadoEn) <= cambio && cambio - ms(r.creadoEn) >= 89 * DIA_MS;
 }
 
+/**
+ * En una devuelta, una foto guardada antes de que el jefe la devolviera: sigue valiendo para
+ * enviar (puede haber pedido corregir otra cosa), pero no se enseña como recién hecha. La que
+ * se acaba de guardar no trae fecha: no es de antes.
+ */
+export const fotoDeAntes = (l: { estado: EstadoLimpieza; revisadoEn: string | null }, punto: Punto, r: Resultado | undefined) =>
+  l.estado === "rechazada" && punto.pideFoto && puntoCompleto(punto, r) && ms(r?.actualizadoEn) < ms(l.revisadoEn);
+
 /** Puntos que faltan para poder enviar, en orden. */
 export const puntosQueFaltan = (puntos: Punto[], resultados: Resultado[]) => {
   const r = porPunto(resultados);
@@ -228,14 +270,33 @@ export const puntosQueFaltan = (puntos: Punto[], resultados: Resultado[]) => {
 };
 
 /** «A», «A y B», «A, B y C». */
-export const enLista = (cosas: string[]) => (cosas.length < 2 ? cosas.join("") : `${cosas.slice(0, -1).join(", ")} y ${cosas[cosas.length - 1]}`);
+export const enLista = (cosas: string[], idioma: Idioma = "es") =>
+  cosas.length < 2 ? cosas.join("") : `${cosas.slice(0, -1).join(", ")} ${tx(idioma, "y", "and")} ${cosas[cosas.length - 1]}`;
 
 /** «Falta: la foto de Cristales.» o «Faltan: Volante y la foto de Cristales.» ("" si no falta nada). */
-export function textoFalta(faltan: Punto[]): string {
+export function textoFalta(faltan: Punto[], idioma: Idioma = "es"): string {
   if (!faltan.length) return "";
-  const elementos = faltan.map((p) => (p.pideFoto ? `la foto de ${p.nombre}` : p.nombre));
-  return elementos.length === 1 ? `Falta: ${elementos[0]}.` : `Faltan: ${enLista(elementos)}.`;
+  const elementos = faltan.map((p) => {
+    const nombre = nombreEn(p, idioma);
+    return p.pideFoto ? tx(idioma, `la foto de ${nombre}`, `the photo of ${nombre}`) : nombre;
+  });
+  return `${tx(idioma, elementos.length === 1 ? "Falta" : "Faltan", "Missing")}: ${enLista(elementos, idioma)}.`;
 }
+
+// Paso a paso (DISENO §14): un punto por pantalla y, al final, el repaso
+
+// `hecho` lo decide la pantalla: cuenta también lo que se está guardando.
+
+/**
+ * Por dónde se empieza: el primer punto sin hacer. null = el repaso, si no falta ninguno
+ * o si el jefe la ha devuelto (primero se lee lo que dice).
+ */
+export const pasoInicial = (estado: EstadoLimpieza, puntos: Punto[], hecho: (p: Punto) => boolean): string | null =>
+  estado === "rechazada" ? null : (puntos.find((p) => !hecho(p))?.id ?? null);
+
+/** El paso que toca después de `actual`: el siguiente sin hacer. null = el repaso. */
+export const siguientePaso = (puntos: Punto[], actual: string, hecho: (p: Punto) => boolean): string | null =>
+  puntos.slice(puntos.findIndex((p) => p.id === actual) + 1).find((p) => !hecho(p))?.id ?? null;
 
 // ---------------------------------------------------------------------------
 // Quién puede tocar qué y cuándo se puede enviar
@@ -251,22 +312,25 @@ export const sePuedeEditar = (l: { estado: EstadoLimpieza; limpiadoPor: string |
 export type Bloqueo = "solo-lectura" | "sin-conexion" | "sin-puntos" | "guardando" | "incompleta";
 
 /**
- * Si «Marcar como limpio» se puede pulsar y, si no, por qué (el texto va siempre
+ * Si «He terminado» se puede pulsar y, si no, por qué (el texto va siempre
  * visible encima del botón: no se fía de un `title`).
  */
-export function estadoEnvio(o: {
-  editable: boolean;
-  enLinea: boolean;
-  guardando: boolean;
-  puntos: Punto[];
-  resultados: Resultado[];
-}): { puede: boolean; bloqueo: Bloqueo | null; texto: string } {
+export function estadoEnvio(
+  o: {
+    editable: boolean;
+    enLinea: boolean;
+    guardando: boolean;
+    puntos: Punto[];
+    resultados: Resultado[];
+  },
+  idioma: Idioma = "es",
+): { puede: boolean; bloqueo: Bloqueo | null; texto: string } {
   if (!o.editable) return { puede: false, bloqueo: "solo-lectura", texto: "" };
-  if (!o.enLinea) return { puede: false, bloqueo: "sin-conexion", texto: "Sin conexión. Podrás enviarlo cuando vuelva la red." };
-  if (!o.puntos.length) return { puede: false, bloqueo: "sin-puntos", texto: MENSAJES.sin_puntos };
-  if (o.guardando) return { puede: false, bloqueo: "guardando", texto: "Guardando…" };
+  if (!o.enLinea) return { puede: false, bloqueo: "sin-conexion", texto: tx(idioma, "Sin conexión. Podrás enviarlo cuando vuelva la red.", "No connection. You can send it when the network is back.") };
+  if (!o.puntos.length) return { puede: false, bloqueo: "sin-puntos", texto: mensaje("sin_puntos", idioma) };
+  if (o.guardando) return { puede: false, bloqueo: "guardando", texto: tx(idioma, "Guardando…", "Saving…") };
   const faltan = puntosQueFaltan(o.puntos, o.resultados);
-  if (faltan.length) return { puede: false, bloqueo: "incompleta", texto: textoFalta(faltan) };
+  if (faltan.length) return { puede: false, bloqueo: "incompleta", texto: textoFalta(faltan, idioma) };
   return { puede: true, bloqueo: null, texto: "" };
 }
 
@@ -296,7 +360,7 @@ export function agruparSemana(limpiezas: Limpieza[], ahora: Date = new Date()) {
     ],
     enviadas: deEstaSemana.filter((l) => l.estado === "enviada").sort(porCoche),
     aprobadas: deEstaSemana.filter((l) => l.estado === "aprobada").sort(porCoche),
-    /** Para «2 de 5 coches limpios»: enviadas o aprobadas de este martes. */
+    /** Enviadas o aprobadas de este martes. */
     limpios: deEstaSemana.filter((l) => l.estado === "enviada" || l.estado === "aprobada").length,
     total: deEstaSemana.length,
   };
@@ -312,16 +376,18 @@ export function agruparSemana(limpiezas: Limpieza[], ahora: Date = new Date()) {
  */
 export type Distintivo = EstadoLimpieza | "retrasada" | "tuya" | "reasignada";
 
-export const DISTINTIVOS: Record<Distintivo, { nombre: string; clase: string; icono: LucideIcon }> = {
-  pendiente: { nombre: "Pendiente", clase: "bg-muted text-foreground", icono: CircleDashed },
-  enviada: { nombre: "Enviada", clase: "bg-marca-tinta text-white dark:bg-white dark:text-marca-tinta", icono: Send },
-  aprobada: { nombre: "Aprobada", clase: "bg-correcto-suave text-correcto-texto", icono: CircleCheck },
-  rechazada: { nombre: "Rechazada", clase: "bg-peligro-suave text-peligro-texto", icono: CircleX },
-  retrasada: { nombre: "Retrasada", clase: "bg-aviso-suave text-aviso-texto", icono: ClockAlert },
-  tuya: { nombre: "Tuya", clase: "bg-muted text-foreground", icono: UserRound },
+export const DISTINTIVOS: Record<Distintivo, { nombre: string; en: string; clase: string; icono: LucideIcon }> = {
+  pendiente: { nombre: "Pendiente", en: "Pending", clase: "bg-muted text-foreground", icono: CircleDashed },
+  enviada: { nombre: "Enviada", en: "Sent", clase: "bg-marca-tinta text-white dark:bg-white dark:text-marca-tinta", icono: Send },
+  aprobada: { nombre: "Aprobada", en: "Approved", clase: "bg-correcto-suave text-correcto-texto", icono: CircleCheck },
+  rechazada: { nombre: "Rechazada", en: "Sent back", clase: "bg-peligro-suave text-peligro-texto", icono: CircleX },
+  retrasada: { nombre: "Retrasada", en: "Late", clase: "bg-aviso-suave text-aviso-texto", icono: ClockAlert },
+  tuya: { nombre: "Tuya", en: "Yours", clase: "bg-muted text-foreground", icono: UserRound },
   // Sin token nuevo: la pastilla neutra de «Pendiente» y «Tuya»; la distingue la palabra y el icono del traslado del historial del almacén
-  reasignada: { nombre: "Reasignada", clase: "bg-muted text-foreground", icono: ArrowRightLeft },
+  reasignada: { nombre: "Reasignada", en: "Reassigned", clase: "bg-muted text-foreground", icono: ArrowRightLeft },
 };
+
+export const nombreDistintivo = (d: Distintivo, idioma: Idioma = "es") => tx(idioma, DISTINTIVOS[d].nombre, DISTINTIVOS[d].en);
 
 /**
  * Una pendiente retrasada lleva solo «Retrasada»; una rechazada retrasada, «Rechazada» y
@@ -334,11 +400,39 @@ export function distintivosDe(l: { estado: EstadoLimpieza; semana: string }, aho
   return [l.estado];
 }
 
-/** Nombre accesible de la fila de un coche (`limpieza.tarjeta.aria`): la fecha solo si no es de esta semana. */
-export function nombreFila(l: Limpieza, hechos: number, total: number, ahora: Date = new Date()) {
-  const estados = distintivosDe(l, ahora).map((d) => DISTINTIVOS[d].nombre.toLowerCase()).join(", ");
-  const fecha = l.semana === semanaActual(ahora) ? "" : `, ${fechaLarga(l.semana)}`;
-  return `${l.coche.nombre}, ${estados}${fecha}, ${hechos} de ${total} hechos`;
+/** «Te queda 1» / «Te quedan 3»: los coches que aún puede limpiar quien mira. */
+export const textoQuedan = (n: number, idioma: Idioma = "es") => tx(idioma, `Te ${n === 1 ? "queda" : "quedan"} ${n}`, `${n} left`);
+
+/** «3 de 8 hechos» / «3 of 8 done». */
+export const textoHechos = (hechos: number, total: number, idioma: Idioma = "es") => tx(idioma, `${hechos} de ${total} hechos`, `${hechos} of ${total} done`);
+
+const retrasado = (idioma: Idioma) => tx(idioma, "Retrasado", "Late");
+const martesDe = (l: { semana: string }, idioma: Idioma) => conMayuscula(fechaLarga(l.semana, idioma));
+
+/** Lo que dice la tarjeta de un coche en Esta semana, línea a línea ("" = esa línea no sale). */
+export function lineasTarjeta(l: { estado: EstadoLimpieza; semana: string }, hechos: number, total: number, ahora: Date = new Date(), idioma: Idioma = "es") {
+  const tarde = esRetrasada(l, ahora);
+  return {
+    corregir: l.estado === "rechazada" ? tx(idioma, "Hay que corregir", "Needs fixing") : "",
+    retrasado: tarde ? retrasado(idioma) : "",
+    martes: tarde ? martesDe(l, idioma) : "",
+    seguir: l.estado === "pendiente" && hechos > 0 ? tx(idioma, `Seguir: ${hechos} de ${total}`, `Continue: ${hechos} of ${total}`) : "",
+    limpio: l.estado === "enviada" || l.estado === "aprobada" ? tx(idioma, "Limpio", "Clean") : "",
+  };
+}
+
+/** Nombre accesible de la tarjeta (`limpieza.tarjeta.aria`): las mismas palabras que se ven en ella. */
+export const nombreFila = (l: Limpieza, hechos: number, total: number, ahora: Date = new Date(), idioma: Idioma = "es") =>
+  [nombreEn(l.coche, idioma), ...Object.values(lineasTarjeta(l, hechos, total, ahora, idioma))].filter(Boolean).join(", ");
+
+/** «Martes 8 de diciembre» si la limpieza no es de este martes: distingue dos limpiezas del mismo coche. */
+export const otroMartes = (l: { semana: string }, ahora: Date = new Date(), idioma: Idioma = "es") =>
+  l.semana === semanaActual(ahora) ? "" : martesDe(l, idioma);
+
+/** «Retrasado · Martes 8 de diciembre», para una por hacer de otro martes. */
+export function retrasadoDe(l: { semana: string }, ahora: Date = new Date(), idioma: Idioma = "es") {
+  const martes = otroMartes(l, ahora, idioma);
+  return martes && `${retrasado(idioma)} · ${martes}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -381,7 +475,8 @@ export function siguienteEnCola(porRevisar: { id: string }[], actual: string): s
 }
 
 /** «1 limpieza por revisar» / «3 limpiezas por revisar» (aviso de Esta semana). */
-export const textoPorRevisar = (n: number) => `${plural(n, "limpieza", "limpiezas")} por revisar`;
+export const textoPorRevisar = (n: number, idioma: Idioma = "es") =>
+  tx(idioma, `${plural(n, "limpieza", "limpiezas")} por revisar`, `${plural(n, "cleaning", "cleanings")} to review`);
 
 /** Línea de la fila en la cola: «Enviada hoy a las 10:42 · 3 fotos». */
 export function lineaCola(l: Limpieza, ahora: Date = new Date()) {
@@ -478,23 +573,22 @@ export function eventoDeFila(f: Tables<"limpieza_eventos">): Evento | null {
 }
 
 /** Un evento sin nombre (cuenta sin perfil): el mismo texto que el historial del almacén. */
-export const nombreAutorEvento = (autor: string) => autor.trim() || "Sin nombre";
+export const nombreAutorEvento = (autor: string, idioma: Idioma = "es") => autor.trim() || tx(idioma, "Sin nombre", "No name");
 
 /** «hoy, 10:42» o «8 de diciembre, 10:42» (TEXTOS §0 y §6). */
-export function fechaYHora(iso: string, ahora: Date = new Date()): string {
+export function fechaYHora(iso: string, ahora: Date = new Date(), idioma: Idioma = "es"): string {
   const instante = new Date(iso);
   const dia = diaEnAmsterdam(instante);
   const hora = horaEnAmsterdam(instante);
-  if (dia === diaEnAmsterdam(ahora)) return `hoy, ${hora}`;
-  const f = aFecha(dia);
-  return `${f.getUTCDate()} de ${MESES[f.getUTCMonth()]}, ${hora}`;
+  return `${dia === diaEnAmsterdam(ahora) ? tx(idioma, "hoy", "today") : diaYMes(aFecha(dia), idioma)}, ${hora}`;
 }
 
 /** Línea de un evento sin la acción (que va en su distintivo): «empleado · 8 de diciembre, 10:42». */
-export const lineaEvento = (e: Evento, ahora: Date = new Date()) => `${nombreAutorEvento(e.autor)} · ${fechaYHora(e.fecha, ahora)}`;
+export const lineaEvento = (e: Evento, ahora: Date = new Date(), idioma: Idioma = "es") =>
+  `${nombreAutorEvento(e.autor, idioma)} · ${fechaYHora(e.fecha, ahora, idioma)}`;
 
 /** «Enviada · empleado · 8 de diciembre, 10:42» (`limpieza.historial.evento`, para leerlo de una vez). */
-export const textoEvento = (e: Evento, ahora: Date = new Date()) => `${DISTINTIVOS[e.accion].nombre} · ${lineaEvento(e, ahora)}`;
+export const textoEvento = (e: Evento, ahora: Date = new Date(), idioma: Idioma = "es") => `${nombreDistintivo(e.accion, idioma)} · ${lineaEvento(e, ahora, idioma)}`;
 
 const porFecha = (a: Evento, b: Evento) => Date.parse(a.fecha) - Date.parse(b.fecha) || a.id - b.id;
 
@@ -551,9 +645,9 @@ export function rangoMes(mes: string): { desde: string; hasta: string } {
 }
 
 /** «Diciembre 2026» (`limpieza.historial.filtro.mes.valor`). */
-export function nombreMes(mes: string): string {
+export function nombreMes(mes: string, idioma: Idioma = "es"): string {
   const [a, m] = mes.split("-").map(Number);
-  return `${conMayuscula(MESES[m - 1])} ${a}`;
+  return `${tx(idioma, conMayuscula(MESES[m - 1]), MONTHS[m - 1])} ${a}`;
 }
 
 /** «diciembre de 2026», dentro de una frase (informe mensual). */
@@ -608,12 +702,12 @@ export function aParams(f: FiltrosHistorial, ahora: Date = new Date()): URLSearc
 export const hayFiltros = (f: FiltrosHistorial, ahora: Date = new Date()) => !!f.coche || !!f.estado || f.mes !== mesActual(ahora);
 
 /** Chips de estado (TEXTOS §6), en este orden. */
-export const CHIPS_ESTADO: { estado: EstadoLimpieza | null; nombre: string }[] = [
-  { estado: null, nombre: "Todos" },
-  { estado: "pendiente", nombre: "Pendientes" },
-  { estado: "enviada", nombre: "Enviadas" },
-  { estado: "aprobada", nombre: "Aprobadas" },
-  { estado: "rechazada", nombre: "Rechazadas" },
+export const CHIPS_ESTADO: { estado: EstadoLimpieza | null; nombre: string; en: string }[] = [
+  { estado: null, nombre: "Todos", en: "All" },
+  { estado: "pendiente", nombre: "Pendientes", en: "Pending" },
+  { estado: "enviada", nombre: "Enviadas", en: "Sent" },
+  { estado: "aprobada", nombre: "Aprobadas", en: "Approved" },
+  { estado: "rechazada", nombre: "Rechazadas", en: "Sent back" },
 ];
 
 // ---------------------------------------------------------------------------
@@ -701,6 +795,32 @@ export const MENSAJES: Record<CodigoError, string> = {
   desconocido: "Algo no ha funcionado. Vuelve a probar en un momento. Si vuelve a pasar, avisa al jefe.",
 };
 
+/** Los mismos, en inglés (los del jefe también: así ninguno se queda sin texto). */
+const MENSAJES_EN: Record<CodigoError, string> = {
+  sin_permiso: "You are not allowed to do this. If you think this is a mistake, talk to the boss.",
+  ya_revisada: "Another administrator has already reviewed it. The list is up to date now.",
+  reenviada: "This cleaning was sent again. Review it again.",
+  no_pendiente: "This cleaning cannot be sent any more. The list is up to date now.",
+  no_suya: "Another person did this cleaning. If that person is gone, ask the boss to give it to you.",
+  no_existe: "This cleaning no longer exists. The list is up to date now.",
+  no_rechazada: "Only a cleaning that was sent back can be reassigned. The list is up to date now.",
+  autor_activo: "The person who did this cleaning still has access. That person has to fix it.",
+  persona_invalida: "Choose someone with access to Cleaning and an active account.",
+  es_revisor: "The person who sent this cleaning back cannot take it. Choose someone else.",
+  sin_puntos: "This vehicle has no cleaning steps, so it cannot be sent. Tell the boss.",
+  incompleta: "Some steps or photos are missing. Check them and try again.",
+  propia: "You cannot approve or send back a cleaning you did yourself. Another administrator has to review it.",
+  sin_comentario: "Write what needs fixing before you send it back.",
+  cerrada: "This cleaning was already sent or approved. It cannot be changed.",
+  foto_invalida: "This photo does not belong to this cleaning. Take it again from here.",
+  formato_foto: "This kind of photo does not work. Take it with the phone camera.",
+  tamano_foto: "The photo is too big. Take it again with the phone camera.",
+  sin_conexion: "No connection. Nothing was saved. Try again when the network is back.",
+  desconocido: "Something went wrong. Try again in a moment. If it happens again, tell the boss.",
+};
+
+export const mensaje = (codigo: CodigoError, idioma: Idioma = "es") => (idioma === "en" ? MENSAJES_EN : MENSAJES)[codigo];
+
 /** Error que detecta la propia app (foto no válida, cambio que la RLS deja en 0 filas…). */
 export class ErrorLimpieza extends Error {
   readonly codigo: CodigoError;
@@ -741,7 +861,7 @@ export function codigoDeError(error: unknown): CodigoError {
   return "desconocido";
 }
 
-export const mensajeDeError = (error: unknown) => MENSAJES[codigoDeError(error)];
+export const mensajeDeError = (error: unknown, idioma: Idioma = "es") => mensaje(codigoDeError(error), idioma);
 
 /** Fallos que merece la pena reintentar con lo mismo (la red o algo pasajero). */
 export const sePuedeReintentar = (codigo: CodigoError) => codigo === "sin_conexion" || codigo === "desconocido";

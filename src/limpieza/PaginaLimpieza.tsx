@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { BarraSuperior } from "@/components/BarraSuperior";
 import { usePerfil } from "@/auth/sesion";
+import { useIdioma, useIdiomaDelDocumento } from "@/lib/idioma";
 import { usePrepararSemana } from "./useLimpieza";
 import { useBorrarFotosCaducadas } from "./caducidad";
 import EstaSemana from "./pantallas/EstaSemana";
@@ -17,6 +18,7 @@ import { Subnavegacion } from "./pantallas/Subnavegacion";
 // coches y puntos (docs/limpieza/FICHA.md).
 
 const PaginaLimpieza = () => {
+  useIdiomaDelDocumento(useIdioma());
   // Al abrir la sección, respaldo del pg_cron: crea las limpiezas de este martes que falten
   usePrepararSemana();
   const { id, rol } = usePerfil();

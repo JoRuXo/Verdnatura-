@@ -41,6 +41,13 @@ Nota: una limpieza pendiente cuyo martes ya pasó sale «Retrasada» y solo desa
 - 4. Dentro de `/limpieza` no sale «Nuevo artículo» en la barra ni «Nuevo» en las pestañas del móvil (quedan 4).
 - 5. Interruptores «Pide foto» con 44 px de objetivo táctil; se ven igual.
 
+**Limpieza fácil, en español e inglés (decisión de Alberto, 2026-12-15). Código hecho y revisado; sin aplicar ni publicar.**
+- Un dibujo de cada vehículo en la lista, un paso por pantalla con la zona señalada, ayuda corta, «Escuchar», «¿Se ve bien?» tras cada foto, repaso y «¡Listo!». Maqueta aprobada: `docs/limpieza/maqueta-facil.html`. Dibujos: `src/limpieza/ilustraciones/`.
+- Idioma en la entrada, en Esta semana y en el menú; se guarda en cada dispositivo (`src/lib/idioma.ts`). El almacén, Revisar, Gestión y el Excel siguen solo en español. Los comentarios del jefe no se traducen.
+- En Gestión: nombre en inglés, dibujo del coche y zona del punto.
+- Orden para publicarlo, con el sí de Alberto en cada paso: 1) ensayar y aplicar `20261217000000_limpieza_dibujos_e_idioma.sql` (**antes** que la app: sin ella, Limpieza no carga); 2) cargar dibujos y nombres de los vehículos reales (`privado/limpieza-dibujos-datos.sql`); 3) push.
+- Falta probarlo en un móvil de verdad (cámara, voz y letra grande) y que alguien que hable inglés lea los textos. El dibujo de la carretilla sale del fondo de otras fotos: repasarlo cuando haya fotos propias.
+
 **Mejoras propuestas que quedan, por importancia:**
 | # | Mejora | Por qué | Esfuerzo |
 |---|---|---|---|
@@ -49,6 +56,8 @@ Nota: una limpieza pendiente cuyo martes ya pasó sale «Retrasada» y solo desa
 | 8 | Guardar el orden de coches o puntos en una sola operación | Hoy son varias escrituras | Medio, migración |
 | 9 | Fase 7: vehículos en 3D dentro de Limpieza | Plan original; faltan fotos de la carretilla | Alto |
 | 10 | Comprobación de fotos con IA local (ver «Más adelante») | Ayuda al jefe | Alto |
+| 11 | Al volver la red, una foto en cola no debe pisar otra más nueva hecha desde otro móvil | Con una sola persona es raro | Medio |
+| 12 | En la revisión del jefe, sin red y sin datos, decir «No hay conexión» en lugar de «no existe» | Ya está hecho en la ficha del empleado | Bajo |
 
 Siguen vigentes las mejoras de toda la app del apartado C de abajo.
 

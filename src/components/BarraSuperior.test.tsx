@@ -26,6 +26,7 @@ vi.mock("@/limpieza/contador", async (original) => ({
 
 import { BarraSuperior } from "./BarraSuperior";
 import { FUNCIONES } from "@/funciones";
+import { cambiarIdioma } from "@/lib/idioma";
 
 beforeAll(() => {
   // El menú de Radix mide su tamaño; jsdom no trae ResizeObserver
@@ -44,6 +45,7 @@ beforeEach(() => {
   contador.llamadas = [];
 });
 afterEach(() => {
+  cambiarIdioma("es");
   FUNCIONES.limpieza = encendida;
 });
 
@@ -127,16 +129,34 @@ describe("empleado de limpieza", () => {
     expect(screen.getByRole("link", { name: "Verdnatura, Limpieza" })).toHaveAttribute("href", "/limpieza");
   });
 
-  it("su menú solo tiene contraseña, instalar, tema y salir (D2)", () => {
+  it("su menú solo tiene contraseña, instalar, idioma, tema y salir (D2)", () => {
     abrir("limpieza", "/limpieza");
     expect(opcionesDelMenu()).toEqual([
       "Cambiar mi contraseña",
       "Instalar en este dispositivo",
+      "Español",
+      "English",
       "Claro",
       "Oscuro",
       "Como el dispositivo",
       "Salir",
     ]);
+  });
+
+  it("en inglés, el menú sale en inglés", () => {
+    cambiarIdioma("en");
+    abrir("limpieza", "/limpieza");
+    fireEvent.keyDown(screen.getByRole("button", { name: "Menu" }), { key: "Enter" });
+    expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitemradio", { name: "English" })).toBeChecked();
+  });
+
+  it("el almacén sigue en español aunque el dispositivo esté en inglés, y no ofrece idioma", () => {
+    cambiarIdioma("en");
+    abrir("admin", "/articulos");
+    const opciones = opcionesDelMenu();
+    expect(opciones).toContain("Salir");
+    expect(opciones).not.toContain("English");
   });
 });
 

@@ -275,7 +275,9 @@ export type Database = {
           alias: string
           created_at: string
           id: string
+          ilustracion: string | null
           nombre: string
+          nombre_en: string
           notas: string
           orden: number
           updated_at: string
@@ -285,7 +287,9 @@ export type Database = {
           alias?: string
           created_at?: string
           id?: string
+          ilustracion?: string | null
           nombre: string
+          nombre_en?: string
           notas?: string
           orden?: number
           updated_at?: string
@@ -295,7 +299,9 @@ export type Database = {
           alias?: string
           created_at?: string
           id?: string
+          ilustracion?: string | null
           nombre?: string
+          nombre_en?: string
           notas?: string
           orden?: number
           updated_at?: string
@@ -309,9 +315,11 @@ export type Database = {
           created_at: string
           id: string
           nombre: string
+          nombre_en: string
           orden: number
           pide_foto: boolean
           updated_at: string
+          zona: string | null
         }
         Insert: {
           activo?: boolean
@@ -319,9 +327,11 @@ export type Database = {
           created_at?: string
           id?: string
           nombre: string
+          nombre_en?: string
           orden?: number
           pide_foto?: boolean
           updated_at?: string
+          zona?: string | null
         }
         Update: {
           activo?: boolean
@@ -329,9 +339,11 @@ export type Database = {
           created_at?: string
           id?: string
           nombre?: string
+          nombre_en?: string
           orden?: number
           pide_foto?: boolean
           updated_at?: string
+          zona?: string | null
         }
         Relationships: [
           {

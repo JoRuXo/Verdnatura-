@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
 import { DatabaseBackup, Download, KeyRound, LogOut, Menu, Monitor, Moon, QrCode, Sun, UsersRound } from "lucide-react";
@@ -15,6 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { cambiarIdioma, IDIOMAS, rutaConIdioma, tx, useIdioma, useIdiomaElegido, type Idioma } from "@/lib/idioma";
 import { useSesion, usePerfil } from "@/auth/sesion";
 import { DialogoContrasena } from "@/auth/DialogoContrasena";
 import { ROLES } from "@/usuarios/useUsuarios";
@@ -32,6 +33,9 @@ import { veAlmacen } from "@/auth/acceso";
  */
 export function MenuGeneral({ children, className }: { children?: ReactNode; className?: string }) {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const idioma = useIdioma();
+  const elegido = useIdiomaElegido();
   const { theme, setTheme } = useTheme();
   const perfil = usePerfil();
   const { salir } = useSesion();
@@ -55,8 +59,12 @@ export function MenuGeneral({ children, className }: { children?: ReactNode; cla
   const instalar = async () => {
     const hecho = await instalacion.instalar();
     if (!hecho) {
-      toast.info("Para instalarla en el iPhone", {
-        description: "En Safari, toca el botón Compartir (el cuadrado con la flecha) y elige «Añadir a pantalla de inicio».",
+      toast.info(tx(idioma, "Para instalarla en el iPhone", "To install it on an iPhone"), {
+        description: tx(
+          idioma,
+          "En Safari, toca el botón Compartir (el cuadrado con la flecha) y elige «Añadir a pantalla de inicio».",
+          "In Safari, tap the Share button (the square with the arrow) and choose “Add to Home Screen”.",
+        ),
         duration: 10_000,
       });
     }
@@ -69,8 +77,8 @@ export function MenuGeneral({ children, className }: { children?: ReactNode; cla
           <Button
             variant="outline"
             size="icon"
-            aria-label="Menú"
-            title="Menú"
+            aria-label={tx(idioma, "Menú", "Menu")}
+            title={tx(idioma, "Menú", "Menu")}
             className={cn("h-10 w-10", className)}
           >
             <Menu className="h-4 w-4" />
@@ -80,10 +88,10 @@ export function MenuGeneral({ children, className }: { children?: ReactNode; cla
           <div className="px-2 py-1.5">
             <p className="truncate text-sm font-semibold">{perfil.nombre}</p>
             <p className="truncate text-xs text-muted-foreground">{perfil.email}</p>
-            <p className="mt-1 inline-flex rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold">{ROLES[perfil.rol].nombre}</p>
+            <p className="mt-1 inline-flex rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold">{perfil.rol === "limpieza" ? tx(idioma, ROLES.limpieza.nombre, "Cleaning") : ROLES[perfil.rol].nombre}</p>
           </div>
           <DropdownMenuItem onSelect={() => setCambiandoContrasena(true)} className="gap-2">
-            <KeyRound className="h-4 w-4" /> Cambiar mi contraseña
+            <KeyRound className="h-4 w-4" /> {tx(idioma, "Cambiar mi contraseña", "Change my password")}
           </DropdownMenuItem>
           {esAdmin && (
             <>
@@ -107,21 +115,36 @@ export function MenuGeneral({ children, className }: { children?: ReactNode; cla
           )}
           {instalacion.puede && (
             <DropdownMenuItem onSelect={instalar} className="gap-2">
-              <Download className="h-4 w-4" /> Instalar en este dispositivo
+              <Download className="h-4 w-4" /> {tx(idioma, "Instalar en este dispositivo", "Install on this device")}
             </DropdownMenuItem>
           )}
 
+          {/* Solo donde hay traducción: en el almacén no cambiaría nada */}
+          {rutaConIdioma(pathname) && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Idioma / Language</DropdownMenuLabel>
+              <DropdownMenuRadioGroup value={elegido} onValueChange={(v) => cambiarIdioma(v as Idioma)}>
+                {IDIOMAS.map(({ id, nombre }) => (
+                  <DropdownMenuRadioItem key={id} value={id} lang={id}>
+                    {nombre}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </>
+          )}
+
           <DropdownMenuSeparator />
-          <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Tema</DropdownMenuLabel>
+          <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">{tx(idioma, "Tema", "Theme")}</DropdownMenuLabel>
           <DropdownMenuRadioGroup value={theme ?? "system"} onValueChange={setTheme}>
             <DropdownMenuRadioItem value="light" className="gap-2">
-              <Sun className="h-4 w-4" /> Claro
+              <Sun className="h-4 w-4" /> {tx(idioma, "Claro", "Light")}
             </DropdownMenuRadioItem>
             <DropdownMenuRadioItem value="dark" className="gap-2">
-              <Moon className="h-4 w-4" /> Oscuro
+              <Moon className="h-4 w-4" /> {tx(idioma, "Oscuro", "Dark")}
             </DropdownMenuRadioItem>
             <DropdownMenuRadioItem value="system" className="gap-2">
-              <Monitor className="h-4 w-4" /> Como el dispositivo
+              <Monitor className="h-4 w-4" /> {tx(idioma, "Como el dispositivo", "Same as the device")}
             </DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
 
@@ -134,15 +157,15 @@ export function MenuGeneral({ children, className }: { children?: ReactNode; cla
               )}
             />
             {conexion === "conectado"
-              ? "Cambios de los demás al momento"
+              ? tx(idioma, "Cambios de los demás al momento", "Changes by others show right away")
               : conexion === "conectando"
-                ? "Conectando…"
-                : "Sin conexión en tiempo real: se actualiza al volver"}
+                ? tx(idioma, "Conectando…", "Connecting…")
+                : tx(idioma, "Sin conexión en tiempo real: se actualiza al volver", "No live connection: it updates when it is back")}
           </div>
 
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => void salir()} className="gap-2">
-            <LogOut className="h-4 w-4" /> Salir
+            <LogOut className="h-4 w-4" /> {tx(idioma, "Salir", "Sign out")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

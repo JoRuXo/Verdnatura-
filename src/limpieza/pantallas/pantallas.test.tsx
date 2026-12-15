@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import type { Rol } from "@/auth/acceso";
 
@@ -31,6 +31,8 @@ const bd = vi.hoisted(() => ({
   alFallarSubida: null as null | (() => void),
   alCambiarSesion: null as null | ((evento: string) => void),
   pausarResultados: false,
+  /** La subida de una foto se queda esperando hasta `liberar`. */
+  pausarSubida: false,
   liberar: [] as (() => void)[],
   escrituras: [] as { tabla: string; op: string; datos: unknown }[],
   subidas: [] as string[],
@@ -144,6 +146,7 @@ vi.mock("@/integrations/supabase/client", () => {
               bd.alFallarSubida?.();
               return { data: null, error: bd.errorSubida };
             }
+            if (bd.pausarSubida) await new Promise<void>((r) => bd.liberar.push(r));
             bd.subidas.push(ruta);
             return { data: { path: ruta }, error: null };
           },
@@ -167,7 +170,8 @@ vi.mock("sonner", () => ({ toast }));
 
 import PaginaLimpieza from "../PaginaLimpieza";
 import { semanaActual, semanaDe } from "../modelo";
-import { ESPERA_APROBAR, GUARDA_REVISION } from "../useLimpieza";
+import { ESPERA_APROBAR, GUARDA_PASO, GUARDA_REVISION } from "../useLimpieza";
+import { cambiarIdioma } from "@/lib/idioma";
 import { terminarAntesDeSalir } from "@/auth/antesDeSalir";
 
 beforeAll(() => {
@@ -177,7 +181,8 @@ beforeAll(() => {
     unobserve() {}
     disconnect() {}
   } as unknown as typeof ResizeObserver;
-  URL.createObjectURL = vi.fn(() => "blob:foto-local");
+  let n = 0;
+  URL.createObjectURL = vi.fn(() => `blob:foto-local-${++n}`);
   URL.revokeObjectURL = vi.fn();
 });
 
@@ -189,7 +194,7 @@ const PASADA = (() => {
   return semanaDe(d.toISOString().slice(0, 10));
 })();
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
-const coche = (n: number, activo = true) => ({ id: `c-${n}`, nombre: `Coche ${n}`, alias: "", notas: "", orden: n, activo, created_at: "", updated_at: "" });
+const coche = (n: number, activo = true) => ({ id: `c-${n}`, nombre: `Coche ${n}`, nombre_en: "", ilustracion: null, alias: "", notas: "", orden: n, activo, created_at: "", updated_at: "" });
 const limpieza = (n: number, o: Fila = {}): Fila => ({
   id: id(n),
   coche_id: `c-${n}`,
@@ -210,6 +215,8 @@ const punto = (pid: string, nombre: string, orden: number, o: Fila = {}): Fila =
   id: pid,
   coche_id: null,
   nombre,
+  nombre_en: "",
+  zona: null,
   pide_foto: false,
   orden,
   activo: true,
@@ -266,6 +273,7 @@ beforeEach(() => {
     columnas: [],
     alFallarSubida: null,
     pausarResultados: false,
+    pausarSubida: false,
     liberar: [],
     escrituras: [],
     subidas: [],
@@ -273,6 +281,7 @@ beforeEach(() => {
   });
   // Sin el rato en que los botones de la revisión no hacen caso; lo miran sus propias pruebas
   GUARDA_REVISION.ms = 0;
+  GUARDA_PASO.ms = 0;
   toast.mockClear();
   toast.success.mockClear();
   toast.error.mockClear();
@@ -282,6 +291,7 @@ afterEach(() => {
   bd.liberar.forEach((f) => f());
   // Las aprobaciones en espera viven fuera de las pantallas: no pasan de una prueba a otra
   act(() => bd.alCambiarSesion?.("SIGNED_OUT"));
+  act(() => cambiarIdioma("es"));
   ESPERA_APROBAR.ms = 5000;
 });
 
@@ -305,14 +315,67 @@ describe("Esta semana", () => {
     expect(filas.map((f) => f.getAttribute("aria-label")?.split(",")[0])).toEqual(["Coche 3", "Coche 2", "Coche 4"]);
     // La rechazada enseña el comentario; la de la semana pasada, «Retrasada» y su martes
     expect(screen.getByText("«Los cristales siguen sucios»")).toBeInTheDocument();
-    expect(filas[1]).toHaveAccessibleName(/^Coche 2, retrasada, martes \d+ de \w+, 0 de 3 hechos$/);
-    expect(within(filas[1]).getByText("Retrasada")).toBeInTheDocument();
+    expect(filas[1]).toHaveAccessibleName(/^Coche 2, Retrasado, Martes \d+ de \w+$/);
+    expect(filas[0]).toHaveAccessibleName("Coche 3, Hay que corregir");
+    expect(screen.getByRole("link", { name: "Coche 1, Limpio" })).toBeInTheDocument();
+    expect(within(filas[0]).getByText("Hay que corregir")).toBeInTheDocument();
+    expect(within(filas[1]).getByText("Retrasado")).toBeInTheDocument();
+    expect(within(filas[1]).getByText(/^Martes \d+ de \w+$/)).toBeInTheDocument();
     expect(filas[0]).toHaveAttribute("href", `/limpieza/ficha/${id(3)}`);
 
     expect(screen.getByRole("heading", { name: "Enviadas" })).toBeInTheDocument();
-    expect(screen.getByText(/^Enviada hoy a las \d\d:\d\d$/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Aprobadas" })).toBeInTheDocument();
-    expect(screen.getByText("2 de 4 coches limpios")).toBeInTheDocument();
+    expect(screen.getAllByText("Limpio")).toHaveLength(2);
+    expect(screen.getByRole("heading", { level: 1, name: "¿Cuál vas a limpiar?" })).toBeInTheDocument();
+    expect(screen.getByText("Te quedan 3")).toBeInTheDocument();
+  });
+
+  it("cada tarjeta lleva su dibujo y, si está empezado, «Seguir: n de m»; con uno solo, «Te queda 1»", async () => {
+    bd.cochesActivos = 1;
+    bd.limpiezas = [limpieza(1, { coches: { ...coche(1), ilustracion: "carretilla" }, limpieza_resultados: [{ limpieza_id: id(1), punto_id: "p-asientos", hecho: true, ruta_foto: null }] })];
+    abrir("/limpieza");
+    const tarjeta = await screen.findByRole("link", { name: "Coche 1, Seguir: 1 de 3" });
+    expect(within(tarjeta).getByText("Seguir: 1 de 3")).toBeInTheDocument();
+    expect(tarjeta.querySelector("image")?.getAttribute("href")).toContain("carretilla");
+    expect(screen.getByText("Te queda 1")).toBeInTheDocument();
+  });
+
+  it("una devuelta a otra persona sale en la lista, pero no cuenta como suya", async () => {
+    bd.cochesActivos = 1;
+    bd.limpiezas = [limpieza(1, { estado: "rechazada", comentario: "Repasar", limpiado_por: "p-otra" })];
+    abrir("/limpieza");
+    expect(await screen.findByRole("heading", { level: 1, name: "No te queda nada por hacer" })).toBeInTheDocument();
+    expect(screen.getByText("Hay que corregir")).toBeInTheDocument();
+    expect(screen.queryByText(/^Te queda/)).not.toBeInTheDocument();
+  });
+
+  it("«English» cambia la pantalla al momento, también el idioma del documento; el coche sin nombre en inglés sale en español", async () => {
+    bd.cochesActivos = 2;
+    bd.limpiezas = [limpieza(1, { coches: { ...coche(1), nombre_en: "Green tractor" } }), limpieza(2)];
+    abrir("/limpieza");
+    await screen.findByRole("heading", { level: 1, name: "¿Cuál vas a limpiar?" });
+    const ingles = screen.getByRole("button", { name: "English" });
+    expect(ingles).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(ingles);
+    expect(screen.getByRole("heading", { level: 1, name: "Which one will you clean?" })).toBeInTheDocument();
+    expect(ingles).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("2 left")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Green tractor" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Coche 2" })).toBeInTheDocument();
+    expect(within(screen.getByRole("navigation")).getAllByRole("link").map((a) => a.textContent)).toEqual(["This week", "History"]);
+    expect(document.documentElement.lang).toBe("en");
+    fireEvent.click(screen.getByRole("button", { name: "Español" }));
+    expect(screen.getByRole("heading", { level: 1, name: "¿Cuál vas a limpiar?" })).toBeInTheDocument();
+    expect(document.documentElement.lang).toBe("es");
+  });
+
+  it("Revisar y Gestión siguen en español aunque se haya elegido inglés", async () => {
+    cambiarIdioma("en");
+    bd.rol = "admin";
+    bd.yo = "p-jefe";
+    abrir("/limpieza/revisar");
+    expect(await screen.findByText("No hay nada por revisar")).toBeInTheDocument();
+    expect(document.documentElement.lang).toBe("es");
   });
 
   it("sin coches: estado vacío con el texto del empleado", async () => {
@@ -327,11 +390,12 @@ describe("Esta semana", () => {
     expect(await screen.findByText("Da de alta los coches para empezar a limpiar.")).toBeInTheDocument();
   });
 
-  it("todo enviado: «Todo limpio esta semana»", async () => {
+  it("todo enviado: «¡Todo limpio!»", async () => {
     bd.cochesActivos = 1;
     bd.limpiezas = [limpieza(1, { estado: "enviada", limpiado_por: "p-empleado", limpiado_en: new Date().toISOString() })];
     abrir("/limpieza");
-    expect(await screen.findByText("Todo limpio esta semana")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "¡Todo limpio!" })).toBeInTheDocument();
+    expect(screen.getByText("No queda nada por hacer")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Por hacer" })).not.toBeInTheDocument();
   });
 
@@ -370,175 +434,525 @@ describe("Esta semana", () => {
 });
 
 // ---------------------------------------------------------------------------
-describe("ficha del coche", () => {
+describe("ficha del coche, paso a paso", () => {
   const fichaDe = (o: Fila = {}) => {
     bd.cochesActivos = 1;
     bd.limpiezas = [limpieza(1, o)];
     abrir(`/limpieza/ficha/${id(1)}`);
   };
-  const boton = () => screen.getByRole("button", { name: /Marcar como limpio|Enviando/ });
+  const r = (pid: string, ruta: string | null = null): Fila => ({ limpieza_id: id(1), punto_id: pid, hecho: true, ruta_foto: ruta });
+  const TODO = [r("p-asientos"), r("p-volante"), r("p-cristales", `${id(1)}/a.jpg`)];
+  const DEVUELTA = { estado: "rechazada", comentario: "Los cristales siguen sucios", limpiado_por: "p-empleado", revisado_por: "p-jefe", revisado_en: new Date().toISOString() };
+  const titulo = (name: string) => screen.findByRole("heading", { level: 1, name });
+  const pulsar = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
   const camara = (pid: string) => document.querySelector<HTMLInputElement>(`input[type="file"][data-punto="${pid}"]`)!;
+  const hacerFoto = (nombre = "cristales.jpg", type = "image/jpeg") =>
+    fireEvent.change(camara("p-cristales"), { target: { files: [new File(["x"], nombre, { type })] } });
+  const enviadas = () => bd.escrituras.filter((e) => e.tabla === "limpiezas");
+  const liberar = () => act(async () => bd.liberar.splice(0).forEach((f) => f()));
 
-  it("enseña los puntos en orden; el de foto abre la cámara trasera", async () => {
+  it("un punto por pantalla, en orden: «Hecho» lo guarda y pasa al siguiente, con el foco en su título", async () => {
     fichaDe();
-    expect(await screen.findByRole("heading", { name: "Coche 1" })).toBeInTheDocument();
-    const nombres = screen.getAllByRole("listitem").map((li) => li.textContent);
-    expect(nombres[0]).toContain("Asientos");
-    expect(nombres[1]).toContain("Volante");
-    expect(nombres[2]).toContain("Cristales");
-    expect(screen.getByRole("button", { name: "Hacer foto de Cristales" })).toBeInTheDocument();
+    expect(await titulo("Asientos")).toBeInTheDocument();
+    expect(screen.getByText("Paso 1 de 3")).toBeInTheDocument();
+    // También a la vista, junto a las rayas: no depende de distinguir un color
+    expect(screen.getByText("1 de 3")).not.toHaveClass("sr-only");
+    expect(screen.getByText("Coche 1")).toBeInTheDocument();
+    // Es de este martes: no se dice la fecha
+    expect(screen.queryByText(/Retrasado/)).not.toBeInTheDocument();
+    // Un solo botón grande, y nada de los otros puntos
+    expect(screen.queryByText("Volante")).not.toBeInTheDocument();
+
+    pulsar("Hecho");
+    expect(await titulo("Volante")).toHaveFocus();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleDescription("Paso 2 de 3");
+    await waitFor(() =>
+      expect(bd.escrituras).toEqual([{ tabla: "limpieza_resultados", op: "upsert", datos: { limpieza_id: id(1), punto_id: "p-asientos", hecho: true } }]),
+    );
+  });
+
+  it("se entra en el primer paso sin completar; si no falta ninguno, en el repaso, y «Atrás» sale", async () => {
+    fichaDe({ limpieza_resultados: [r("p-asientos")] });
+    expect(await titulo("Volante")).toBeInTheDocument();
+    cleanup();
+    fichaDe({ limpieza_resultados: TODO });
+    expect(await titulo("Ya está todo")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Volver a Esta semana" })).toHaveAttribute("href", "/limpieza");
+  });
+
+  it("enseña el dibujo señalando la zona del punto y su línea de ayuda; sin dibujo ni zona, funciona igual", async () => {
+    bd.puntos = [punto("p-ruedas", "Ruedas", 1, { zona: "ruedas" }), punto("p-otro", "Otra cosa", 2)];
+    fichaDe({ coches: { ...coche(1), ilustracion: "tractor-verde" } });
+    expect(await titulo("Ruedas")).toBeInTheDocument();
+    expect(screen.getByText("Quita cuerdas, plásticos y hojas")).toBeInTheDocument();
+    expect(document.querySelector("main image")?.getAttribute("href")).toContain("tractor-verde");
+    expect(document.querySelectorAll("main svg > circle")).not.toHaveLength(0);
+    pulsar("Hecho");
+    await titulo("Otra cosa");
+    expect(screen.queryByText("Quita cuerdas, plásticos y hojas")).not.toBeInTheDocument();
+  });
+
+  it("todo el camino: dos pasos, la foto (cámara trasera, comprimida, en su carpeta), «Sí, vale», repaso, «He terminado» y «¡Listo!»", async () => {
+    fichaDe();
+    await titulo("Asientos");
+    pulsar("Hecho");
+    await titulo("Volante");
+    pulsar("Hecho");
+    await titulo("Cristales");
     const input = camara("p-cristales");
     expect(input).toHaveAttribute("accept", "image/*");
     expect(input).toHaveAttribute("capture", "environment");
-  });
+    const abrirCamara = vi.spyOn(input, "click");
+    pulsar("Hacer foto");
+    expect(abrirCamara).toHaveBeenCalledTimes(1);
 
-  it("«Marcar como limpio» está desactivado y explica qué falta", async () => {
-    fichaDe({ limpieza_resultados: [{ limpieza_id: id(1), punto_id: "p-asientos", hecho: true, ruta_foto: null }] });
-    await screen.findByRole("heading", { name: "Coche 1" });
-    expect(boton()).toBeDisabled();
-    expect(screen.getByText("Faltan: Volante y la foto de Cristales.")).toBeInTheDocument();
-    expect(boton()).toHaveAccessibleDescription("Faltan: Volante y la foto de Cristales.");
-  });
-
-  it("marca, hace la foto (comprimida, en la carpeta de su limpieza) y envía", async () => {
-    fichaDe();
-    await screen.findByRole("heading", { name: "Coche 1" });
-
-    fireEvent.click(screen.getByRole("checkbox", { name: "Asientos" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Volante" }));
-    await waitFor(() => expect(screen.getByRole("checkbox", { name: "Volante" })).toBeChecked());
-    expect(bd.escrituras).toContainEqual({
-      tabla: "limpieza_resultados",
-      op: "upsert",
-      datos: { limpieza_id: id(1), punto_id: "p-volante", hecho: true },
-    });
-
-    fireEvent.change(camara("p-cristales"), { target: { files: [new File(["x"], "cristales.jpg", { type: "image/jpeg" })] } });
-    expect(await screen.findByRole("button", { name: "Ampliar la foto de Cristales" })).toBeInTheDocument();
-    expect(bd.subidas).toHaveLength(1);
+    hacerFoto();
+    expect(await titulo("¿Se ve bien?")).toHaveFocus();
+    expect(screen.getByText("Que salga entero y no esté borroso")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Foto de Cristales" })).toHaveAttribute("src", expect.stringMatching(/^blob:/));
+    await waitFor(() => expect(bd.subidas).toHaveLength(1));
     expect(bd.subidas[0]).toMatch(new RegExp(`^${id(1)}/.+\\.jpg$`));
-    expect(screen.getByRole("button", { name: "Repetir foto de Cristales" })).toBeInTheDocument();
 
-    await waitFor(() => expect(boton()).toBeEnabled());
-    fireEvent.click(boton());
+    pulsar("Sí, vale");
+    expect(await titulo("Ya está todo")).toHaveFocus();
+    expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Asientos Hecho", "Volante Hecho", "Cristales Hecho"]);
+    expect(enviadas()).toEqual([]);
+    await waitFor(() => expect(screen.getByRole("button", { name: "He terminado" })).toBeEnabled());
+    pulsar("He terminado");
+
+    expect(await titulo("¡Listo!")).toHaveFocus();
+    expect(enviadas()).toEqual([{ tabla: "limpiezas", op: "update", datos: { estado: "enviada" } }]);
+    expect(screen.getByText("El jefe ya lo puede mirar")).toBeInTheDocument();
+    expect(await screen.findByText("¡Todo limpio!")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "Ver todos" }));
     await waitFor(() => expect(screen.getByTestId("ruta")).toHaveTextContent(/^\/limpieza$/));
-    expect(bd.escrituras).toContainEqual({ tabla: "limpiezas", op: "update", datos: { estado: "enviada" } });
-    expect(toast.success).toHaveBeenCalledWith("Coche 1 enviado al jefe", expect.objectContaining({ position: "top-center" }));
   });
 
-  it("la foto grande se abre en un diálogo, se cierra con Escape y devuelve el foco", async () => {
-    fichaDe({ limpieza_resultados: [{ limpieza_id: id(1), punto_id: "p-cristales", hecho: true, ruta_foto: `${id(1)}/a.jpg` }] });
-    const miniatura = await screen.findByRole("button", { name: "Ampliar la foto de Cristales" });
-    miniatura.focus();
-    fireEvent.click(miniatura);
-    const dialogo = await screen.findByRole("dialog", { name: "Cristales" });
-    expect(within(dialogo).getByRole("img")).toHaveAttribute("src", `https://fotos.example.com/${id(1)}/a.jpg`);
-    fireEvent.keyDown(dialogo, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(miniatura).toHaveFocus();
+  it("al terminar, «Ir al siguiente» abre el siguiente por hacer desde su primer paso", async () => {
+    bd.cochesActivos = 3;
+    bd.limpiezas = [limpieza(1, { limpieza_resultados: TODO }), limpieza(2), limpieza(3)];
+    abrir(`/limpieza/ficha/${id(1)}`);
+    await titulo("Ya está todo");
+    pulsar("He terminado");
+    await titulo("¡Listo!");
+    expect(await screen.findByText("Te quedan 2")).toBeInTheDocument();
+    // Son de este martes: el nombre basta, sin fecha
+    expect(screen.getByText("Después: Coche 2")).toBeInTheDocument();
+    expect(screen.queryByText(/Martes \d/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "Ir al siguiente" }));
+    expect(await titulo("Asientos")).toBeInTheDocument();
+    expect(screen.getByText("Coche 2")).toBeInTheDocument();
+    expect(screen.getByTestId("ruta")).toHaveTextContent(`/limpieza/ficha/${id(2)}`);
+  });
+
+  it("«Sí, vale» no espera a que suba la foto; hasta que termina no se puede enviar", async () => {
+    bd.pausarSubida = true;
+    fichaDe({ limpieza_resultados: [r("p-asientos"), r("p-volante")] });
+    await titulo("Cristales");
+    hacerFoto();
+    await titulo("¿Se ve bien?");
+    pulsar("Sí, vale");
+    await titulo("Ya está todo");
+    const boton = screen.getByRole("button", { name: "He terminado" });
+    expect(boton).toBeDisabled();
+    expect(boton).toHaveAccessibleDescription("Guardando…");
+    expect(screen.getByRole("button", { name: "Cristales Subiendo foto…" })).toBeInTheDocument();
+    await waitFor(() => expect(bd.liberar).toHaveLength(1));
+    await liberar();
+    await waitFor(() => expect(boton).toBeEnabled());
+  });
+
+  it("«Hacer otra foto» mientras sube la primera: se guarda la última, aunque la primera llegue más tarde", async () => {
+    bd.pausarSubida = true;
+    fichaDe({ limpieza_resultados: [r("p-asientos"), r("p-volante")] });
+    await titulo("Cristales");
+    hacerFoto("primera.jpg");
+    await titulo("¿Se ve bien?");
+    await waitFor(() => expect(bd.liberar).toHaveLength(1));
+    hacerFoto("segunda.jpg");
+    await waitFor(() => expect(bd.liberar).toHaveLength(2));
+    const [primera, segunda] = bd.liberar.splice(0);
+    await act(async () => segunda());
+    await waitFor(() => expect(bd.escrituras).toHaveLength(1));
+    await act(async () => primera());
+    await act(async () => {});
+    expect(bd.subidas).toHaveLength(2);
+    expect(bd.escrituras.map((e) => (e.datos as Fila).ruta_foto)).toEqual([bd.subidas[0]]);
+    pulsar("Sí, vale");
+    await waitFor(() => expect(screen.getByRole("button", { name: "He terminado" })).toBeEnabled());
+  });
+
+  it("un doble toque en «Hecho» no marca también el paso siguiente", async () => {
+    GUARDA_PASO.ms = 500;
+    const ahora = vi.spyOn(Date, "now");
+    const t = ahora.getMockImplementation() ? 0 : Date.now();
+    try {
+      fichaDe();
+      await titulo("Asientos");
+      ahora.mockReturnValue(t + 10_000);
+      pulsar("Hecho");
+      await titulo("Volante");
+      ahora.mockReturnValue(t + 10_200);
+      pulsar("Hecho");
+      expect(await titulo("Volante")).toBeInTheDocument();
+      ahora.mockReturnValue(t + 10_600);
+      pulsar("Hecho");
+      await titulo("Cristales");
+    } finally {
+      ahora.mockRestore();
+    }
+  });
+
+  it("un doble toque en «Atrás» no salta dos pasos ni sale de la ficha", async () => {
+    GUARDA_PASO.ms = 500;
+    const ahora = vi.spyOn(Date, "now");
+    const t = Date.now();
+    try {
+      fichaDe({ limpieza_resultados: [r("p-asientos"), r("p-volante")] });
+      await titulo("Cristales");
+      ahora.mockReturnValue(t + 10_000);
+      pulsar("Atrás");
+      await titulo("Volante");
+      ahora.mockReturnValue(t + 10_200);
+      pulsar("Atrás");
+      expect(await titulo("Volante")).toBeInTheDocument();
+      ahora.mockReturnValue(t + 11_000);
+      pulsar("Atrás");
+      await titulo("Asientos");
+      // En el primer paso es un enlace a la lista: el segundo toque tampoco sale
+      ahora.mockReturnValue(t + 11_200);
+      fireEvent.click(screen.getByRole("link", { name: "Volver a Esta semana" }));
+      expect(screen.getByTestId("ruta")).toHaveTextContent(`/limpieza/ficha/${id(1)}`);
+      ahora.mockReturnValue(t + 12_000);
+      fireEvent.click(screen.getByRole("link", { name: "Volver a Esta semana" }));
+      expect(screen.getByTestId("ruta")).toHaveTextContent(/^\/limpieza$/);
+    } finally {
+      ahora.mockRestore();
+    }
+  });
+
+  it("con algo sin guardar, el segundo toque de «Atrás» tampoco pregunta «¿Salir sin guardar?»", async () => {
+    GUARDA_PASO.ms = 500;
+    bd.pausarResultados = true;
+    const ahora = vi.spyOn(Date, "now");
+    const t = Date.now();
+    try {
+      fichaDe();
+      await titulo("Asientos");
+      ahora.mockReturnValue(t + 10_000);
+      pulsar("Hecho");
+      await titulo("Volante");
+      ahora.mockReturnValue(t + 11_000);
+      pulsar("Atrás");
+      await titulo("Asientos");
+      ahora.mockReturnValue(t + 11_200);
+      fireEvent.click(screen.getByRole("link", { name: "Volver a Esta semana" }));
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+      expect(screen.getByTestId("ruta")).toHaveTextContent(`/limpieza/ficha/${id(1)}`);
+    } finally {
+      ahora.mockRestore();
+    }
+  });
+
+  it("«Atrás» vuelve al paso anterior, que dice que está hecho y deja seguir o quitar la marca", async () => {
+    fichaDe();
+    await titulo("Asientos");
+    expect(screen.getByRole("link", { name: "Volver a Esta semana" })).toBeInTheDocument();
+    pulsar("Hecho");
+    await titulo("Volante");
+    pulsar("Atrás");
+    expect(await titulo("Asientos")).toHaveFocus();
+    expect(await screen.findByText("Ya está hecho")).toBeInTheDocument();
+    pulsar("Quitar la marca");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Hecho" })).toBeInTheDocument());
+    expect(screen.queryByText("Ya está hecho")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+    await waitFor(() => expect(bd.escrituras.map((e) => (e.datos as Fila).hecho)).toEqual([true, false]));
+  });
+
+  it("un paso con foto ya hecho enseña la foto y deja seguir o repetirla", async () => {
+    fichaDe({ limpieza_resultados: TODO });
+    await titulo("Ya está todo");
+    pulsar("Cristales Hecho");
+    expect(await titulo("Cristales")).toHaveFocus();
+    expect(screen.getByRole("img", { name: "Foto de Cristales" })).toHaveAttribute("src", `https://fotos.example.com/${id(1)}/a.jpg`);
+    expect(screen.getByRole("button", { name: "Hacer otra foto" })).toBeInTheDocument();
+    // Abierto desde el repaso, «Atrás» vuelve al repaso, no al paso anterior
+    pulsar("Atrás");
+    await titulo("Ya está todo");
+    pulsar("Cristales Hecho");
+    await titulo("Cristales");
+    pulsar("Seguir");
+    await titulo("Ya está todo");
+  });
+
+  it("si falta algo, el repaso dice qué, no deja enviar y lleva a ese paso", async () => {
+    fichaDe({ ...DEVUELTA, limpieza_resultados: [r("p-asientos")] });
+    expect(await titulo("Falta algo")).toBeInTheDocument();
+    expect(screen.getByText("Faltan: Volante y la foto de Cristales.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "He terminado" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Asientos Hecho" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cristales Falta" })).toBeInTheDocument();
+    pulsar("Hacer lo que falta");
+    expect(await titulo("Volante")).toBeInTheDocument();
+  });
+
+  it("devuelta por el jefe: se entra en el repaso con su comentario arriba, se corrige y se vuelve a enviar", async () => {
+    fichaDe({ ...DEVUELTA, limpieza_resultados: TODO });
+    expect(await titulo("Hay que corregir")).toBeInTheDocument();
+    const banda = screen.getByRole("note");
+    expect(banda).toHaveTextContent("El jefe la ha devuelto");
+    expect(banda).toHaveTextContent("«Los cristales siguen sucios»");
+    pulsar("Cristales Hecho");
+    await titulo("Cristales");
+    hacerFoto();
+    await titulo("¿Se ve bien?");
+    pulsar("Sí, vale");
+    await titulo("Hay que corregir");
+    await waitFor(() => expect(screen.getByRole("button", { name: "He terminado" })).toBeEnabled());
+    expect((bd.escrituras[0].datos as Fila).ruta_foto).toBe(bd.subidas[0]);
+    pulsar("He terminado");
+    await titulo("¡Listo!");
+  });
+
+  // Una devuelta tal como llega de la base de datos: cada foto con su fecha
+  const hace = (minutos: number) => new Date(Date.now() - minutos * 60_000).toISOString();
+  const conFecha = (minutos: number) => ({ ...r("p-cristales", `${id(1)}/a.jpg`), created_at: hace(180), updated_at: hace(minutos) });
+  const devueltaCon = (minutos: number) => ({ ...DEVUELTA, revisado_en: hace(60), limpieza_resultados: [r("p-asientos"), r("p-volante"), conFecha(minutos)] });
+  const salirYVolver = async () => {
+    act(() => irA("/"));
+    await screen.findByRole("heading", { name: "Almacén" });
+    act(() => irA(`/limpieza/ficha/${id(1)}`));
+  };
+
+  it("devuelta: la foto de antes de devolverla sale como «Foto de antes», no como «Hecho», y deja enviar", async () => {
+    fichaDe(devueltaCon(120));
+    await titulo("Hay que corregir");
+    expect(screen.queryByRole("button", { name: "Cristales Hecho" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Asientos Hecho" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "He terminado" })).toBeEnabled();
+    pulsar("Cristales Foto de antes");
+    await titulo("Cristales");
+    expect(screen.getByText("Foto de antes")).toBeInTheDocument();
+    expect(screen.queryByText("Ya está hecho")).not.toBeInTheDocument();
+    // Al repetirla ya es «Hecho»
+    hacerFoto();
+    await titulo("¿Se ve bien?");
+    pulsar("Sí, vale");
+    await titulo("Hay que corregir");
+    expect(await screen.findByRole("button", { name: "Cristales Hecho" })).toBeInTheDocument();
+  });
+
+  it("devuelta: la foto repetida después de devolverla sale «Hecho» al volver a entrar; en inglés, la de antes es «Old photo»", async () => {
+    fichaDe(devueltaCon(10));
+    await titulo("Hay que corregir");
+    expect(screen.getByRole("button", { name: "Cristales Hecho" })).toBeInTheDocument();
+    cleanup();
+    cambiarIdioma("en");
+    fichaDe(devueltaCon(120));
+    await titulo("Needs fixing");
+    expect(screen.getByRole("button", { name: "Cristales Old photo" })).toBeInTheDocument();
+  });
+
+  it("devuelta: si la foto nueva no vale, al salir y volver el paso sigue faltando; «Quedarme con la foto de antes» lo resuelve", async () => {
+    fichaDe(devueltaCon(120));
+    await titulo("Hay que corregir");
+    pulsar("Cristales Foto de antes");
+    await titulo("Cristales");
+    hacerFoto("foto.heic", "image/heic");
+    expect(await screen.findByRole("button", { name: "Quedarme con la foto de antes" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sí, vale" })).not.toBeInTheDocument();
+
+    await salirYVolver();
+    expect(await titulo("Falta algo")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cristales Falta" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Este formato de foto no vale.");
+    expect(screen.queryByRole("button", { name: "He terminado" })).not.toBeInTheDocument();
+
+    pulsar("Hacer lo que falta");
+    await titulo("Cristales");
+    // Los botones cambian sin cambiar de paso: el segundo toque caería en «Hacer otra foto»
+    const abrirCamara = vi.spyOn(camara("p-cristales"), "click");
+    await act(() => new Promise((ok) => setTimeout(ok, 350)));
+    pulsar("Quedarme con la foto de antes");
+    GUARDA_PASO.ms = 300;
+    pulsar("Hacer otra foto");
+    expect(abrirCamara).not.toHaveBeenCalled();
+    GUARDA_PASO.ms = 0;
+    // Enseña con cuál se queda, con el foco en el título, y ya se puede enviar
+    expect(screen.getByRole("img", { name: "Foto de Cristales" })).toHaveAttribute("src", `https://fotos.example.com/${id(1)}/a.jpg`);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    pulsar("Seguir");
+    await titulo("Hay que corregir");
+    expect(screen.getByRole("button", { name: "Cristales Foto de antes" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "He terminado" })).toBeEnabled();
+    expect(bd.escrituras).toEqual([]);
+  });
+
+  it("también se puede elegir la de antes nada más fallar, sin salir; el segundo toque no abre la cámara", async () => {
+    fichaDe(devueltaCon(120));
+    await titulo("Hay que corregir");
+    pulsar("Cristales Foto de antes");
+    await titulo("Cristales");
+    hacerFoto("foto.heic", "image/heic");
+    const quedarse = await screen.findByRole("button", { name: "Quedarme con la foto de antes" });
+    const abrirCamara = vi.spyOn(camara("p-cristales"), "click");
+    fireEvent.click(quedarse);
+    GUARDA_PASO.ms = 5000;
+    await titulo("Cristales");
+    pulsar("Hacer otra foto");
+    expect(abrirCamara).not.toHaveBeenCalled();
+    expect(screen.getByText("Foto de antes")).toBeInTheDocument();
+  });
+
+  it("tras 3 intentos fallidos con otra guardada, tampoco se olvida al salir; sin otra guardada no se ofrece quedarse con ninguna", async () => {
+    fichaDe({ limpieza_resultados: TODO });
+    await titulo("Ya está todo");
+    pulsar("Cristales Hecho");
+    await titulo("Cristales");
+    bd.errorSubida = { status: 500, message: "Internal" };
+    hacerFoto();
+    const reintentar = () => screen.findByRole("button", { name: "Reintentar la foto de Cristales" });
+    fireEvent.click(await reintentar());
+    fireEvent.click(await reintentar());
+    await screen.findByRole("button", { name: "Quedarme con la foto de antes" });
+    await salirYVolver();
+    await titulo("Cristales");
+    expect(screen.getByRole("button", { name: "Quedarme con la foto de antes" })).toBeInTheDocument();
+    expect(screen.queryByText("Ya está hecho")).not.toBeInTheDocument();
+    cleanup();
+
+    act(() => bd.alCambiarSesion?.("SIGNED_OUT"));
+    fichaDe({ limpieza_resultados: [r("p-asientos"), r("p-volante")] });
+    await titulo("Cristales");
+    hacerFoto("foto.heic", "image/heic");
+    await screen.findByRole("alert");
+    expect(screen.queryByRole("button", { name: "Quedarme con la foto de antes" })).not.toBeInTheDocument();
+    // Y ese fallo, sin nada debajo, sí se olvida al salir
+    await salirYVolver();
+    await titulo("Cristales");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hacer foto" })).toBeInTheDocument();
+  });
+
+  it("una limpieza de otro martes lo dice en los pasos, en el repaso y en «¡Listo!», que también dice qué coche va después", async () => {
+    bd.cochesActivos = 1;
+    // El mismo coche dos veces: el martes pasado y este
+    bd.limpiezas = [limpieza(1, { semana: PASADA, limpieza_resultados: [r("p-asientos"), r("p-volante")] }), limpieza(2, { coche_id: "c-1", coches: coche(1), semana: PASADA }), limpieza(3)];
+    abrir(`/limpieza/ficha/${id(1)}`);
+    await titulo("Cristales");
+    expect(screen.getByText(/^Retrasado · Martes \d+ de \w+$/)).toBeInTheDocument();
+    hacerFoto();
+    await titulo("¿Se ve bien?");
+    pulsar("Sí, vale");
+    await titulo("Ya está todo");
+    expect(screen.getByText(/^Retrasado · Martes \d+ de \w+$/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "He terminado" })).toBeEnabled());
+    pulsar("He terminado");
+    await titulo("¡Listo!");
+    expect(screen.getByText(/^Martes \d+ de \w+$/)).toBeInTheDocument();
+    expect(await screen.findByText("Después: Coche 1")).toBeInTheDocument();
+    expect(screen.getByText(/^Retrasado · Martes \d+ de \w+$/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Ir al siguiente" })).toHaveAttribute("href", `/limpieza/ficha/${id(2)}`);
+  });
+
+  it("si el jefe la devuelve con la ficha abierta, aparece el comentario, se anuncia y se puede corregir", async () => {
+    fichaDe({ estado: "enviada", limpiado_por: "p-empleado", limpiado_en: new Date().toISOString(), limpieza_resultados: TODO });
+    await titulo("Coche 1");
+    Object.assign(bd.limpiezas[0], DEVUELTA);
+    await act(async () => void cliente.invalidateQueries({ queryKey: ["limpieza"] }));
+    expect(await titulo("Hay que corregir")).toBeInTheDocument();
+    expect(screen.getByRole("note")).toHaveTextContent("«Los cristales siguen sucios»");
+    expect(document.querySelector('p[aria-live="polite"]')).toHaveTextContent("El jefe ha devuelto Coche 1. Mira el comentario.");
   });
 
   it("si la base de datos rechaza el envío, enseña su motivo y no pierde lo hecho", async () => {
-    fichaDe({
-      limpieza_resultados: [
-        { limpieza_id: id(1), punto_id: "p-asientos", hecho: true, ruta_foto: null },
-        { limpieza_id: id(1), punto_id: "p-volante", hecho: true, ruta_foto: null },
-        { limpieza_id: id(1), punto_id: "p-cristales", hecho: true, ruta_foto: `${id(1)}/a.jpg` },
-      ],
-    });
+    fichaDe({ limpieza_resultados: TODO });
     bd.errorEnvio = { code: "P0001", hint: "incompleta", message: "No se puede enviar: faltan puntos (Cristales)" };
-    await screen.findByRole("heading", { name: "Coche 1" });
-    fireEvent.click(boton());
+    await titulo("Ya está todo");
+    pulsar("He terminado");
     expect(await screen.findByRole("alert")).toHaveTextContent("Faltan puntos o fotos por completar. Revísalos y vuelve a intentarlo.");
     expect(screen.queryByText(/No se puede enviar: faltan puntos/)).not.toBeInTheDocument();
     expect(screen.getByTestId("ruta")).toHaveTextContent(`/limpieza/ficha/${id(1)}`);
-    expect(screen.getByRole("checkbox", { name: "Asientos" })).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: "Volante" })).toBeChecked();
+    expect(screen.getAllByRole("button", { name: / Hecho$/ })).toHaveLength(3);
+    expect(screen.queryByText("¡Listo!")).not.toBeInTheDocument();
   });
 
-  it("una foto que el bucket no admite (HEIC) da un error claro y no se sube", async () => {
+  it("un coche sin puntos no se puede enviar y lo dice", async () => {
+    bd.puntos = [];
     fichaDe();
-    await screen.findByRole("heading", { name: "Coche 1" });
-    fireEvent.change(camara("p-cristales"), { target: { files: [new File(["x"], "foto.heic", { type: "image/heic" })] } });
+    await titulo("Avisa al jefe");
+    expect(screen.getByText("Este coche no tiene puntos de limpieza activos y no se puede enviar. Avisa al jefe.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "He terminado" })).toBeDisabled();
+  });
+
+  it("una foto que el bucket no admite (HEIC) da un error claro, no se sube y solo deja hacer otra", async () => {
+    fichaDe({ limpieza_resultados: [r("p-asientos"), r("p-volante")] });
+    await titulo("Cristales");
+    hacerFoto("foto.heic", "image/heic");
     expect(await screen.findByRole("alert")).toHaveTextContent("Este formato de foto no vale. Hazla con la cámara del móvil.");
     expect(bd.subidas).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: "Sí, vale" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hacer otra foto" })).toBeInTheDocument();
   });
 
-  it("enviada: solo lectura, sin casillas activas, sin cámara y sin botón de envío", async () => {
-    fichaDe({
-      estado: "enviada",
-      limpiado_por: "p-empleado",
-      limpiado_en: new Date().toISOString(),
-      limpieza_resultados: [{ limpieza_id: id(1), punto_id: "p-asientos", hecho: true, ruta_foto: null }],
-    });
-    expect(await screen.findByText(/^Enviada hoy a las \d\d:\d\d\. Esperando revisión del jefe\.$/)).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: "Asientos" })).toBeDisabled();
-    expect(screen.queryByRole("button", { name: /Hacer foto/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Marcar como limpio/ })).not.toBeInTheDocument();
+  it("una foto que no se sube sale en el repaso con «Reintentar», aunque hubiera otra guardada; tras 3 intentos ya no insiste", async () => {
+    fichaDe({ limpieza_resultados: TODO });
+    await titulo("Ya está todo");
+    pulsar("Cristales Hecho");
+    await titulo("Cristales");
+    bd.errorSubida = { status: 500, message: "Internal" };
+    hacerFoto();
+    await screen.findByRole("button", { name: "Reintentar la foto de Cristales" });
+    pulsar("Sí, vale");
+    // No se envía con la foto vieja sin darse cuenta
+    expect(await titulo("Falta algo")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "He terminado" })).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("No se ha subido la foto.");
+    pulsar("Reintentar la foto de Cristales");
+    fireEvent.click(await screen.findByRole("button", { name: "Reintentar la foto de Cristales" }));
+    expect(await screen.findByText("Algo no ha funcionado. Vuelve a probar en un momento. Si vuelve a pasar, avisa al jefe.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reintentar la foto de Cristales" })).not.toBeInTheDocument();
+    // Y siempre se puede hacer otra
+    pulsar("Cristales Falta");
+    await titulo("Cristales");
+    expect(screen.getByRole("button", { name: "Hacer otra foto" })).toBeInTheDocument();
   });
 
-  it("aprobada: solo lectura con su banda", async () => {
-    fichaDe({ estado: "aprobada", limpiado_por: "p-empleado", limpiado_en: new Date().toISOString(), revisado_por: "p-jefe", revisado_en: new Date().toISOString() });
-    expect(await screen.findByText(/^Aprobada por el jefe hoy a las \d\d:\d\d\.$/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Marcar como limpio/ })).not.toBeInTheDocument();
+  it("si al reintentar funciona, el paso queda hecho y se puede enviar", async () => {
+    fichaDe({ limpieza_resultados: [r("p-asientos"), r("p-volante")] });
+    await titulo("Cristales");
+    bd.errorSubida = { status: 500, message: "Internal" };
+    hacerFoto();
+    await screen.findByRole("button", { name: "Reintentar la foto de Cristales" });
+    bd.errorSubida = null;
+    pulsar("Reintentar la foto de Cristales");
+    pulsar("Sí, vale");
+    await titulo("Ya está todo");
+    await waitFor(() => expect(screen.getByRole("button", { name: "He terminado" })).toBeEnabled());
   });
 
-  // Foto borrada a los 90 días (fase 6): la ruta se vació mucho después de enviar la limpieza
-  const haceDias = (dias: number) => new Date(Date.now() - dias * 86_400_000).toISOString();
-  const CRISTALES_ANTIGUO = punto("p-cristales", "Cristales", 3, { pide_foto: true, updated_at: haceDias(300) });
-  const vaciada = { limpieza_id: id(1), punto_id: "p-cristales", hecho: true, ruta_foto: null, created_at: haceDias(120), updated_at: haceDias(2) };
-  const cerradaAntigua = { estado: "aprobada", limpiado_por: "p-empleado", limpiado_en: haceDias(119), revisado_por: "p-jefe", revisado_en: haceDias(118) };
-
-  it("aprobada con la foto ya borrada: lo dice, sin «Reintentar», y el progreso sigue completo", async () => {
-    bd.puntos = [CRISTALES_ANTIGUO];
-    fichaDe({ ...cerradaAntigua, limpieza_resultados: [vaciada] });
-    expect(await screen.findByText("Foto borrada a los 90 días")).toBeInTheDocument();
-    expect(screen.queryByText("No se ha podido cargar la foto.")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Reintentar|Hacer foto/ })).not.toBeInTheDocument();
-    expect(screen.getByText("1 de 1 hechos")).toBeInTheDocument();
-  });
-
-  it("aprobada con un punto que no pedía foto cuando se hizo: no dice que se borró", async () => {
-    bd.puntos = [{ ...CRISTALES_ANTIGUO, updated_at: haceDias(1) }];
-    fichaDe({ ...cerradaAntigua, limpieza_resultados: [{ ...vaciada, updated_at: haceDias(120) }] });
-    expect(await screen.findByText("Hecho, sin foto")).toBeInTheDocument();
-    expect(screen.queryByText(/Foto borrada/)).not.toBeInTheDocument();
-  });
-
-  it("rechazada antigua con la foto borrada: dice que falta y deja hacerla otra vez", async () => {
-    bd.puntos = [CRISTALES_ANTIGUO];
-    fichaDe({ ...cerradaAntigua, estado: "rechazada", comentario: "Repasar los cristales", limpieza_resultados: [vaciada] });
-    expect(await screen.findByText("Foto borrada a los 90 días. Hazla otra vez.")).toBeInTheDocument();
-    expect(screen.getByText("Falta: la foto de Cristales.")).toBeInTheDocument();
-    expect(screen.getByText("0 de 1 hechos")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Hacer foto de Cristales" })).toBeEnabled();
-
-    fireEvent.change(camara("p-cristales"), { target: { files: [new File(["foto"], "foto.jpg", { type: "image/jpeg" })] } });
-    expect(await screen.findByRole("button", { name: "Repetir foto de Cristales" })).toBeInTheDocument();
-    expect(screen.queryByText(/Foto borrada/)).not.toBeInTheDocument();
-    await waitFor(() => expect(boton()).toBeEnabled());
-  });
-
-  it("rechazada: banda con el comentario del jefe y se puede corregir", async () => {
-    fichaDe({ estado: "rechazada", comentario: "Los cristales siguen sucios", limpiado_por: "p-empleado", revisado_por: "p-jefe", revisado_en: new Date().toISOString() });
-    const banda = await screen.findByRole("note");
-    expect(banda).toHaveTextContent("El jefe la ha devuelto");
-    expect(banda).toHaveTextContent("«Los cristales siguen sucios»");
-    expect(screen.getByRole("checkbox", { name: "Asientos" })).toBeEnabled();
-  });
-
-  it("de otra persona: solo lectura con su aviso", async () => {
-    fichaDe({ estado: "rechazada", comentario: "Repasar", limpiado_por: "p-otra", revisado_por: "p-jefe", revisado_en: new Date().toISOString() });
-    expect(await screen.findByText("La limpió otra persona. No puedes cambiarla desde aquí.")).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: "Asientos" })).toBeDisabled();
+  it("Storage niega la foto (403): se relee la limpieza y se dice el motivo real, sin quedarse en «Reintentar»", async () => {
+    fichaDe({ limpieza_resultados: [r("p-asientos"), r("p-volante")] });
+    await titulo("Cristales");
+    // Mientras tanto se envió desde otro móvil: la política de subida ya no la deja
+    bd.errorSubida = { status: 400, statusCode: "403", message: "new row violates row-level security policy" };
+    bd.alFallarSubida = () => Object.assign(bd.limpiezas[0], { estado: "enviada", limpiado_por: "p-empleado", limpiado_en: new Date().toISOString() });
+    hacerFoto();
+    expect(await screen.findByText(/Esperando revisión del jefe\.$/)).toBeInTheDocument();
+    expect(screen.getByText("Esta limpieza ya no se puede enviar. La lista se ha actualizado.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Reintentar|Hacer/ })).not.toBeInTheDocument();
   });
 
   it("con un guardado en curso, salir avisa; Escape sigue editando y devuelve el foco", async () => {
     bd.pausarResultados = true;
     fichaDe();
-    await screen.findByRole("heading", { name: "Coche 1" });
-    fireEvent.click(screen.getByRole("checkbox", { name: "Asientos" }));
-    expect(await screen.findByText("Guardando…")).toBeInTheDocument();
+    await titulo("Asientos");
+    pulsar("Hecho");
+    await titulo("Volante");
+    pulsar("Atrás");
+    await titulo("Asientos");
 
     const volver = screen.getByRole("link", { name: "Volver a Esta semana" });
     volver.focus();
@@ -552,106 +966,154 @@ describe("ficha del coche", () => {
     expect(volver).toHaveFocus();
 
     // Termina el guardado: ya se puede salir sin aviso
-    await act(async () => bd.liberar.splice(0).forEach((f) => f()));
-    await waitFor(() => expect(screen.queryByText("Guardando…")).not.toBeInTheDocument());
+    await liberar();
+    await waitFor(() => expect(document.querySelector('p[aria-live="polite"]')).toHaveTextContent("Asientos, hecho"));
     fireEvent.click(volver);
     await waitFor(() => expect(screen.getByTestId("ruta")).toHaveTextContent(/^\/limpieza$/));
   });
 
-  it("al guardar una casilla no se desactiva: conserva el foco y se marca como ocupada", async () => {
-    bd.pausarResultados = true;
-    fichaDe();
-    await screen.findByRole("heading", { name: "Coche 1" });
-    const casilla = screen.getByRole("checkbox", { name: "Asientos" });
-    casilla.focus();
-    fireEvent.click(casilla);
-    expect(await screen.findByText("Guardando…")).toBeInTheDocument();
-    expect(casilla).toBeEnabled();
-    expect(casilla).toHaveAttribute("aria-busy", "true");
-    expect(casilla).toHaveFocus();
+  it("sin conexión: lo dice, deja seguir con los pasos y no deja enviar", async () => {
+    fichaDe({ limpieza_resultados: TODO });
+    await titulo("Ya está todo");
+    const red = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      act(() => void window.dispatchEvent(new Event("offline")));
+      expect(await screen.findByText("Sin conexión. Lo que marques se guarda cuando vuelva la red. No cierres la app.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "He terminado" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "He terminado" })).toHaveAccessibleDescription("Sin conexión. Podrás enviarlo cuando vuelva la red.");
+      pulsar("Volante Hecho");
+      await titulo("Volante");
+    } finally {
+      red.mockRestore();
+      act(() => void window.dispatchEvent(new Event("online")));
+    }
   });
 
   it("anuncia lo guardado en una región polite y vuelve a anunciarlo si el texto se repite", async () => {
-    fichaDe();
-    await screen.findByRole("heading", { name: "Coche 1" });
-    const region = document.querySelector<HTMLElement>('main [aria-live="polite"]')!;
+    fichaDe({ limpieza_resultados: [r("p-asientos"), r("p-volante")] });
+    await titulo("Cristales");
+    const region = document.querySelector<HTMLElement>('p[aria-live="polite"]')!;
     expect(region).toHaveClass("sr-only");
-    const subir = () => fireEvent.change(camara("p-cristales"), { target: { files: [new File(["x"], "cristales.jpg", { type: "image/jpeg" })] } });
-    subir();
+    hacerFoto();
     await waitFor(() => expect(region.textContent).toBe("Foto de Cristales guardada"));
-    subir();
+    hacerFoto();
     await waitFor(() => expect(region.textContent).toBe(`Foto de Cristales guardada${String.fromCharCode(160)}`));
   });
 
-  it("una miniatura que no carga lo dice y deja reintentar, sin quitar «Repetir foto»", async () => {
-    fichaDe({ limpieza_resultados: [{ limpieza_id: id(1), punto_id: "p-cristales", hecho: true, ruta_foto: `${id(1)}/a.jpg` }] });
+  it("una foto que no carga lo dice y deja reintentar, sin quitar «Hacer otra foto»", async () => {
+    fichaDe({ limpieza_resultados: TODO });
+    await titulo("Ya está todo");
+    pulsar("Cristales Hecho");
     fireEvent.error(await screen.findByRole("img", { name: "Foto de Cristales" }));
     expect(await screen.findByText("No se ha podido cargar la foto.")).toBeInTheDocument();
-    expect(screen.queryByRole("img", { name: "Foto de Cristales" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Repetir foto de Cristales" })).toBeInTheDocument();
-
+    expect(screen.getByRole("button", { name: "Hacer otra foto" })).toBeInTheDocument();
     bd.pausarFirmas = true;
     const reintentar = screen.getByRole("button", { name: "Reintentar la foto de Cristales" });
     reintentar.focus();
     fireEvent.click(reintentar);
-    // Hasta que llega el enlace nuevo no se monta la imagen, y el botón conserva el foco
     expect(await screen.findByText("Cargando…")).toBeInTheDocument();
-    expect(screen.queryByRole("img", { name: "Foto de Cristales" })).not.toBeInTheDocument();
     expect(reintentar).toHaveFocus();
-    await act(async () => bd.liberar.splice(0).forEach((f) => f()));
-    expect(await screen.findByRole("button", { name: "Ampliar la foto de Cristales" })).toHaveFocus();
+    await liberar();
+    expect((await screen.findByRole("img", { name: "Foto de Cristales" })).parentElement).toHaveFocus();
+  });
+
+  it("al cerrar sesión se olvidan los guardados en curso, y lo que estaba subiendo ya no se guarda", async () => {
+    bd.pausarSubida = true;
+    fichaDe({ limpieza_resultados: [r("p-asientos"), r("p-volante")] });
+    await titulo("Cristales");
+    hacerFoto();
+    await titulo("¿Se ve bien?");
+    await waitFor(() => expect(bd.liberar).toHaveLength(1));
+    act(() => bd.alCambiarSesion?.("SIGNED_OUT"));
+    await liberar();
+    expect(bd.escrituras).toEqual([]);
   });
 
   it("no pide las notas del coche: no viajan al móvil del empleado", async () => {
     fichaDe();
-    await screen.findByRole("heading", { name: "Coche 1" });
+    await titulo("Asientos");
     const deCoches = bd.columnas.filter((c) => c.includes("coches("));
     expect(deCoches.length).toBeGreaterThan(0);
     for (const c of deCoches) expect(c).not.toMatch(/notas|coches\(\*\)/);
   });
 
-  it("los botones de foto y la miniatura llevan el punto en su nombre", async () => {
-    fichaDe({ limpieza_resultados: [{ limpieza_id: id(1), punto_id: "p-cristales", hecho: true, ruta_foto: `${id(1)}/a.jpg` }] });
-    await screen.findByRole("heading", { name: "Coche 1" });
-    expect(screen.getByRole("button", { name: "Repetir foto de Cristales" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Ampliar la foto de Cristales" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "Foto de Cristales" })).toBeInTheDocument();
+  it("«Escuchar» lee el paso con la voz de cada idioma; si el navegador no sabe hablar, no sale", async () => {
+    fichaDe();
+    await titulo("Asientos");
+    expect(screen.queryByRole("button", { name: "Escuchar" })).not.toBeInTheDocument();
+    cleanup();
+
+    const dicho: [string, string][] = [];
+    vi.stubGlobal("speechSynthesis", { cancel: vi.fn(), speak: (v: { text: string; lang: string }) => dicho.push([v.text, v.lang]) });
+    vi.stubGlobal(
+      "SpeechSynthesisUtterance",
+      class {
+        lang = "";
+        rate = 1;
+        constructor(public text: string) {}
+      },
+    );
+    try {
+      cambiarIdioma("en");
+      // Sin nombre en inglés, el nombre se lee en español y la ayuda en inglés
+      bd.puntos = [punto("p-ruedas", "Ruedas", 1, { zona: "ruedas" })];
+      fichaDe();
+      await titulo("Ruedas");
+      pulsar("Listen");
+      expect(dicho).toEqual([
+        ["Ruedas", "es-ES"],
+        ["Remove string, plastic and leaves", "en-GB"],
+      ]);
+      cleanup();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
-  it("Storage niega la foto (403): se relee la limpieza y se dice el motivo real, sin quedarse en «Reintentar»", async () => {
-    fichaDe();
-    await screen.findByRole("heading", { name: "Coche 1" });
-    // Mientras tanto se envió desde otro móvil: la política de subida ya no la deja
-    bd.errorSubida = { status: 400, statusCode: "403", message: "new row violates row-level security policy" };
-    bd.alFallarSubida = () => Object.assign(bd.limpiezas[0], { estado: "enviada", limpiado_por: "p-empleado", limpiado_en: new Date().toISOString() });
-    fireEvent.change(camara("p-cristales"), { target: { files: [new File(["x"], "cristales.jpg", { type: "image/jpeg" })] } });
-    expect(await screen.findByText("Esta limpieza ya no se puede enviar. La lista se ha actualizado.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Reintentar/ })).not.toBeInTheDocument();
-    expect(await screen.findByText(/Esperando revisión del jefe\.$/)).toBeInTheDocument();
+  it("«Escuchar» otra vez mientras habla: calla y espera un instante antes de hablar; en silencio, habla sin esperar", async () => {
+    const pasos: string[] = [];
+    const voz = { speaking: false, pending: false, cancel: () => (pasos.push("calla"), (voz.speaking = false)), speak: () => (pasos.push("habla"), (voz.speaking = true)) };
+    vi.stubGlobal("speechSynthesis", voz);
+    vi.stubGlobal("SpeechSynthesisUtterance", class {});
+    try {
+      bd.puntos = [punto("p-otro", "Otra cosa", 1)];
+      fichaDe();
+      await titulo("Otra cosa");
+      pulsar("Escuchar");
+      expect(pasos).toEqual(["habla"]);
+      pulsar("Escuchar");
+      expect(pasos).toEqual(["habla", "calla"]);
+      await waitFor(() => expect(pasos).toEqual(["habla", "calla", "habla"]));
+      // Si se sale antes de que vuelva a hablar, no habla
+      pulsar("Escuchar");
+      cleanup();
+      await new Promise((ok) => setTimeout(ok, 250));
+      expect(pasos).toEqual(["habla", "calla", "habla", "calla"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
-  it("un fallo pasajero deja «Reintentar» y también «Hacer foto»; tras 3 intentos ya no insiste", async () => {
-    fichaDe();
-    await screen.findByRole("heading", { name: "Coche 1" });
-    bd.errorSubida = { status: 500, message: "Internal" };
-    fireEvent.change(camara("p-cristales"), { target: { files: [new File(["x"], "cristales.jpg", { type: "image/jpeg" })] } });
-    const reintentar = await screen.findByRole("button", { name: "Reintentar la foto de Cristales" });
-    expect(screen.getByRole("button", { name: "Hacer foto de Cristales" })).toBeInTheDocument();
-    fireEvent.click(reintentar);
-    fireEvent.click(await screen.findByRole("button", { name: "Reintentar la foto de Cristales" }));
-    expect(await screen.findByText("Algo no ha funcionado. Vuelve a probar en un momento. Si vuelve a pasar, avisa al jefe.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Reintentar la foto de Cristales" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Hacer foto de Cristales" })).toBeInTheDocument();
-  });
-
-  it("al cerrar sesión se olvidan los guardados en curso", async () => {
-    bd.pausarResultados = true;
-    fichaDe();
-    await screen.findByRole("heading", { name: "Coche 1" });
-    fireEvent.click(screen.getByRole("checkbox", { name: "Asientos" }));
-    expect(await screen.findByText("Guardando…")).toBeInTheDocument();
-    act(() => bd.alCambiarSesion?.("SIGNED_OUT"));
-    await waitFor(() => expect(screen.queryByText("Guardando…")).not.toBeInTheDocument());
+  it("en inglés: nombres y botones en inglés; el punto sin traducir sale en español", async () => {
+    cambiarIdioma("en");
+    bd.puntos = [punto("p-asientos", "Asientos", 1, { nombre_en: "Seats" }), punto("p-volante", "Volante", 2), punto("p-cristales", "Cristales", 3, { pide_foto: true, nombre_en: "Windows" })];
+    fichaDe({ coches: { ...coche(1), nombre_en: "Vehicle 1" } });
+    expect(await titulo("Seats")).toHaveAttribute("lang", "en");
+    expect(screen.getByText("Vehicle 1")).toBeInTheDocument();
+    expect(screen.getByText("Step 1 of 3")).toBeInTheDocument();
+    pulsar("Done");
+    expect(await titulo("Volante")).toHaveAttribute("lang", "es");
+    pulsar("Done");
+    await titulo("Windows");
+    expect(screen.getByRole("button", { name: "Take photo" })).toBeInTheDocument();
+    hacerFoto();
+    await titulo("Does it look good?");
+    pulsar("Yes, good");
+    await titulo("All finished");
+    await waitFor(() => expect(screen.getByRole("button", { name: "I have finished" })).toBeEnabled());
+    pulsar("I have finished");
+    await titulo("Done!");
+    expect(screen.getByText("The boss can check it now")).toBeInTheDocument();
   });
 
   it("una dirección que no existe lo dice y deja volver", async () => {
@@ -659,6 +1121,124 @@ describe("ficha del coche", () => {
     abrir("/limpieza/ficha/no-existe");
     expect(await screen.findByRole("heading", { name: "Esta limpieza no existe o no la puedes ver." })).toBeInTheDocument();
     for (const enlace of screen.getAllByRole("link", { name: "Volver a Esta semana" })) expect(enlace).toHaveAttribute("href", "/limpieza");
+  });
+
+  it("sin red y sin nada en memoria no dice que no existe: dice que no hay conexión y deja volver a probar", async () => {
+    const red = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    act(() => onlineManager.setOnline(false));
+    try {
+      bd.cochesActivos = 1;
+      bd.limpiezas = [limpieza(1)];
+      abrir("/");
+      act(() => irA(`/limpieza/ficha/${id(1)}`));
+      expect(await screen.findByText("No hay conexión y no se puede abrir el coche. Vuelve a probar cuando vuelva la red.")).toBeInTheDocument();
+      expect(screen.queryByText(/no existe/)).not.toBeInTheDocument();
+      expect(await titulo("Ficha del coche")).toHaveFocus();
+      // Vuelve la red sin que el navegador avise: basta con el botón
+      red.mockReturnValue(true);
+      pulsar("Volver a probar");
+      await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Asientos" })).toHaveFocus());
+    } finally {
+      red.mockRestore();
+      act(() => onlineManager.setOnline(true));
+    }
+  });
+
+  // Foto borrada a los 90 días (fase 6): la ruta se vació mucho después de enviar la limpieza
+  const haceDias = (dias: number) => new Date(Date.now() - dias * 86_400_000).toISOString();
+  const CRISTALES_ANTIGUO = punto("p-cristales", "Cristales", 3, { pide_foto: true, updated_at: haceDias(300) });
+  const vaciada = { limpieza_id: id(1), punto_id: "p-cristales", hecho: true, ruta_foto: null, created_at: haceDias(120), updated_at: haceDias(2) };
+  const cerradaAntigua = { estado: "aprobada", limpiado_por: "p-empleado", limpiado_en: haceDias(119), revisado_por: "p-jefe", revisado_en: haceDias(118) };
+
+  it("rechazada antigua con la foto borrada: dice que falta y deja hacerla otra vez", async () => {
+    bd.puntos = [CRISTALES_ANTIGUO];
+    fichaDe({ ...cerradaAntigua, estado: "rechazada", comentario: "Repasar los cristales", limpieza_resultados: [vaciada] });
+    await titulo("Falta algo");
+    expect(screen.getByText("Falta: la foto de Cristales.")).toBeInTheDocument();
+    pulsar("Cristales Foto borrada a los 90 días. Hazla otra vez.");
+    await titulo("Cristales");
+    expect(screen.getByText("Foto borrada a los 90 días. Hazla otra vez.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hacer foto" })).toBeEnabled();
+    hacerFoto();
+    await titulo("¿Se ve bien?");
+    pulsar("Sí, vale");
+    await waitFor(() => expect(screen.getByRole("button", { name: "He terminado" })).toBeEnabled());
+    expect(screen.queryByText(/Foto borrada/)).not.toBeInTheDocument();
+  });
+
+  describe("en solo lectura: la lista de puntos", () => {
+    const ENVIADA = { estado: "enviada", limpiado_por: "p-empleado", limpiado_en: new Date().toISOString() };
+    const sinAcciones = () => {
+      expect(screen.queryByRole("button", { name: /Hacer|Hecho|He terminado/ })).not.toBeInTheDocument();
+      expect(document.querySelector('input[type="file"]')).toBeNull();
+    };
+
+    it("enviada: los puntos en orden, sin casillas activas, sin cámara y sin envío", async () => {
+      fichaDe({ ...ENVIADA, limpieza_resultados: TODO });
+      expect(await screen.findByText(/^Enviada hoy a las \d\d:\d\d\. Esperando revisión del jefe\.$/)).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Coche 1" })).toBeInTheDocument();
+      const nombres = screen.getAllByRole("listitem").map((li) => li.textContent);
+      expect(nombres).toEqual(["Asientos", "Volante", "Cristales"]);
+      expect(screen.getByRole("checkbox", { name: "Asientos" })).toBeDisabled();
+      sinAcciones();
+    });
+
+    it("aprobada: solo lectura con su banda", async () => {
+      fichaDe({ ...ENVIADA, estado: "aprobada", revisado_por: "p-jefe", revisado_en: new Date().toISOString() });
+      expect(await screen.findByText(/^Aprobada por el jefe hoy a las \d\d:\d\d\.$/)).toBeInTheDocument();
+      sinAcciones();
+    });
+
+    it("de otra persona: solo lectura con su aviso", async () => {
+      fichaDe({ ...DEVUELTA, limpiado_por: "p-otra" });
+      expect(await screen.findByText("La limpió otra persona. No puedes cambiarla desde aquí.")).toBeInTheDocument();
+      expect(screen.getByRole("checkbox", { name: "Asientos" })).toBeDisabled();
+      sinAcciones();
+    });
+
+    it("la foto grande se abre en un diálogo, se cierra con Escape y devuelve el foco", async () => {
+      fichaDe({ ...ENVIADA, limpieza_resultados: TODO });
+      const miniatura = await screen.findByRole("button", { name: "Ampliar la foto de Cristales" });
+      miniatura.focus();
+      fireEvent.click(miniatura);
+      const dialogo = await screen.findByRole("dialog", { name: "Cristales" });
+      expect(within(dialogo).getByRole("img")).toHaveAttribute("src", `https://fotos.example.com/${id(1)}/a.jpg`);
+      fireEvent.keyDown(dialogo, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(miniatura).toHaveFocus();
+    });
+
+    it("una miniatura que no carga lo dice y deja reintentar", async () => {
+      fichaDe({ ...ENVIADA, limpieza_resultados: TODO });
+      fireEvent.error(await screen.findByRole("img", { name: "Foto de Cristales" }));
+      expect(await screen.findByText("No se ha podido cargar la foto.")).toBeInTheDocument();
+      expect(screen.queryByRole("img", { name: "Foto de Cristales" })).not.toBeInTheDocument();
+      bd.pausarFirmas = true;
+      const reintentar = screen.getByRole("button", { name: "Reintentar la foto de Cristales" });
+      reintentar.focus();
+      fireEvent.click(reintentar);
+      // Hasta que llega el enlace nuevo no se monta la imagen, y el botón conserva el foco
+      expect(await screen.findByText("Cargando…")).toBeInTheDocument();
+      expect(reintentar).toHaveFocus();
+      await liberar();
+      expect(await screen.findByRole("button", { name: "Ampliar la foto de Cristales" })).toHaveFocus();
+    });
+
+    it("aprobada con la foto ya borrada: lo dice, sin «Reintentar», y el progreso sigue completo", async () => {
+      bd.puntos = [CRISTALES_ANTIGUO];
+      fichaDe({ ...cerradaAntigua, limpieza_resultados: [vaciada] });
+      expect(await screen.findByText("Foto borrada a los 90 días")).toBeInTheDocument();
+      expect(screen.queryByText("No se ha podido cargar la foto.")).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Reintentar|Hacer foto/ })).not.toBeInTheDocument();
+      expect(screen.getByText("1 de 1 hechos")).toBeInTheDocument();
+    });
+
+    it("aprobada con un punto que no pedía foto cuando se hizo: no dice que se borró", async () => {
+      bd.puntos = [{ ...CRISTALES_ANTIGUO, updated_at: haceDias(1) }];
+      fichaDe({ ...cerradaAntigua, limpieza_resultados: [{ ...vaciada, updated_at: haceDias(120) }] });
+      expect(await screen.findByText("Hecho, sin foto")).toBeInTheDocument();
+      expect(screen.queryByText(/Foto borrada/)).not.toBeInTheDocument();
+    });
   });
 });
 
@@ -678,7 +1258,7 @@ describe("Esta semana del jefe (pendiente de la fase 4)", () => {
     bd.rol = "limpieza";
     bd.yo = "p-empleado";
     abrir("/limpieza");
-    await screen.findByText("Todo limpio esta semana");
+    await screen.findByText("¡Todo limpio!");
     expect(screen.queryByText(/por revisar/)).not.toBeInTheDocument();
   });
 
@@ -725,7 +1305,7 @@ describe("subnavegación de Limpieza (DISENO §1.6)", () => {
     bd.cochesActivos = 1;
     bd.limpiezas = [limpieza(1)];
     abrir(`/limpieza/ficha/${id(1)}`);
-    await screen.findByRole("heading", { name: "Coche 1" });
+    await screen.findByRole("heading", { name: "Asientos" });
     expect(screen.queryByRole("navigation", { name: "Secciones de Limpieza" })).not.toBeInTheDocument();
   });
 });

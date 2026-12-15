@@ -98,6 +98,8 @@ beforeAll(() => {
 const coche = (n: number, o: Fila = {}): Fila => ({
   id: `c-${n}`,
   nombre: `Coche ${n}`,
+  nombre_en: "",
+  ilustracion: null,
   alias: "",
   notas: "",
   orden: n,
@@ -110,6 +112,8 @@ const punto = (id: string, nombre: string, orden: number, o: Fila = {}): Fila =>
   id,
   coche_id: null,
   nombre,
+  nombre_en: "",
+  zona: null,
   pide_foto: false,
   orden,
   activo: true,
@@ -253,7 +257,7 @@ describe("coches", () => {
     fireEvent.click(within(dialogo).getByRole("button", { name: "Añadir coche" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(bd.escrituras).toContainEqual({ tabla: "coches", op: "insert", datos: { nombre: "Coche 4", alias: "C-04", notas: "", orden: 4 }, filtros: [] });
+    expect(bd.escrituras).toContainEqual({ tabla: "coches", op: "insert", datos: { nombre: "Coche 4", nombre_en: "", ilustracion: null, alias: "C-04", notas: "", orden: 4 }, filtros: [] });
     expect(toast.success).toHaveBeenCalledWith("Coche 4 añadido");
     expect(bd.rpc).toEqual(["preparar_semana"]);
     expect(filas()).toEqual(["Coche 1", "Coche 2", "Coche 3", "Coche 4"]);
@@ -321,13 +325,35 @@ describe("coches", () => {
     expect(bd.escrituras).toContainEqual({
       tabla: "coches",
       op: "update",
-      datos: { nombre: "Coche uno", alias: "C-01", notas: "Rueda trasera floja" },
+      datos: { nombre: "Coche uno", nombre_en: "", ilustracion: null, alias: "C-01", notas: "Rueda trasera floja" },
       filtros: ["id=c-1"],
     });
     expect(toast.success).toHaveBeenCalledWith("Cambios guardados");
     expect(bd.rpc).toEqual([]);
     await waitFor(() => expect(screen.getByRole("button", { name: "Opciones de Coche uno" })).toHaveFocus());
     expect(menu.isConnected).toBe(true);
+  });
+
+  it("nombre en inglés y dibujo: se ve el dibujo elegido, se guardan y se pueden quitar (sin dibujo es null, no \"\")", async () => {
+    abrir();
+    await screen.findByText("Coche 1");
+    await opcion("Coche 1", "Editar");
+    const dialogo = await screen.findByRole("dialog", { name: "Editar Coche 1" });
+    expect(within(dialogo).getByRole("combobox", { name: "Dibujo" })).toHaveTextContent("Sin dibujo");
+    expect(dialogo.querySelector("image")).toBeNull();
+    fireEvent.change(within(dialogo).getByLabelText("Nombre en inglés (opcional)"), { target: { value: " Green tractor " } });
+    await elegir("Dibujo", "Tractor verde (de pie)");
+    await waitFor(() => expect(dialogo.querySelector("image")?.getAttribute("href")).toContain("tractor-verde"));
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(bd.escrituras.at(-1)?.datos).toMatchObject({ nombre: "Coche 1", nombre_en: "Green tractor", ilustracion: "tractor-verde" });
+
+    await opcion("Coche 1", "Editar");
+    const otra = await screen.findByRole("dialog", { name: "Editar Coche 1" });
+    expect(within(otra).getByLabelText("Nombre en inglés (opcional)")).toHaveValue("Green tractor");
+    await elegir("Dibujo", "Sin dibujo");
+    fireEvent.click(within(otra).getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(bd.escrituras.at(-1)?.datos).toMatchObject({ nombre_en: "Green tractor", ilustracion: null }));
   });
 
   it("Escape cierra el diálogo sin guardar y devuelve el foco a quien lo abrió", async () => {
@@ -555,7 +581,7 @@ describe("puntos de limpieza", () => {
     expect(bd.escrituras).toContainEqual({
       tabla: "limpieza_puntos",
       op: "insert",
-      datos: { nombre: "Cristales traseros", pide_foto: true, coche_id: "c-3", orden: 5 },
+      datos: { nombre: "Cristales traseros", nombre_en: "", zona: null, pide_foto: true, coche_id: "c-3", orden: 5 },
       filtros: [],
     });
     expect(toast.success).toHaveBeenCalledWith("Cristales traseros añadido");
@@ -595,7 +621,7 @@ describe("puntos de limpieza", () => {
     const dialogo = await screen.findByRole("dialog", { name: "Editar punto" });
     expect(within(dialogo).getByLabelText("Nombre del punto")).toHaveValue("Cristales");
     expect(within(dialogo).getByRole("switch", { name: "Pide foto" })).toBeChecked();
-    expect(within(dialogo).queryByRole("combobox")).not.toBeInTheDocument();
+    expect(within(dialogo).queryByRole("combobox", { name: "Se aplica a" })).not.toBeInTheDocument();
     expect(within(dialogo).getByText("Todos los coches")).toBeInTheDocument();
     fireEvent.change(within(dialogo).getByLabelText("Nombre del punto"), { target: { value: "Cristales delanteros" } });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Guardar cambios" }));
@@ -603,9 +629,28 @@ describe("puntos de limpieza", () => {
     expect(bd.escrituras).toContainEqual({
       tabla: "limpieza_puntos",
       op: "update",
-      datos: { nombre: "Cristales delanteros", pide_foto: true },
+      datos: { nombre: "Cristales delanteros", nombre_en: "", zona: null, pide_foto: true },
       filtros: ["id=p-cristales"],
     });
+  });
+
+  it("nombre en inglés y zona del dibujo de un punto: se guardan, y sin zona es null", async () => {
+    abrir("/limpieza/gestion/puntos");
+    await screen.findByText("Asientos");
+    await opcion("Asientos", "Editar");
+    const dialogo = await screen.findByRole("dialog", { name: "Editar punto" });
+    expect(within(dialogo).getByRole("combobox", { name: "Zona del dibujo (opcional)" })).toHaveTextContent("Sin zona");
+    fireEvent.change(within(dialogo).getByLabelText("Nombre en inglés (opcional)"), { target: { value: "Seats" } });
+    await elegir("Zona del dibujo (opcional)", "Asiento y suelo");
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(bd.escrituras.at(-1)?.datos).toEqual({ nombre: "Asientos", nombre_en: "Seats", zona: "asiento", pide_foto: false });
+
+    await opcion("Asientos", "Editar");
+    const otra = await screen.findByRole("dialog", { name: "Editar punto" });
+    await elegir("Zona del dibujo (opcional)", "Sin zona");
+    fireEvent.click(within(otra).getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(bd.escrituras.at(-1)?.datos).toMatchObject({ nombre_en: "Seats", zona: null }));
   });
 
   it("subir un punto guarda el orden nuevo", async () => {

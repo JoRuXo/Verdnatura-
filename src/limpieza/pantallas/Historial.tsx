@@ -7,6 +7,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { usePerfil } from "@/auth/sesion";
+import { nombreEn, tx, useIdioma, type Idioma } from "@/lib/idioma";
 import {
   agruparPorMartes,
   aParams,
@@ -14,12 +15,10 @@ import {
   conMayuscula,
   distintivosHistorial,
   fechaLarga,
-  fechaYHora,
   hayFiltros,
   leerFiltros,
   lineaEvento,
   mesesHistorial,
-  nombreAutorEvento,
   nombreMes,
   resumenHistorial,
   type Evento,
@@ -43,13 +42,15 @@ export type VueltaAHistorial = { desde?: string } | null;
 
 const TODOS = "__todos__";
 
-const limpiezasEnTexto = (n: number) => `${n} ${n === 1 ? "limpieza" : "limpiezas"}`;
+const limpiezasEnTexto = (n: number, idioma: Idioma) =>
+  tx(idioma, `${n} ${n === 1 ? "limpieza" : "limpiezas"}`, `${n} ${n === 1 ? "cleaning" : "cleanings"}`);
 
 /** Una limpieza: coche, estado, quién limpió, quién revisó, comentario y sus eventos (DISENO §6). */
 function FilaHistorial({ l, eventos, ahora, busqueda }: { l: Limpieza; eventos: Evento[]; ahora: Date; busqueda: string }) {
   const r = resumenHistorial(l, eventos);
   const [abierto, setAbierto] = useState(false);
-  const coche = l.coche.nombre;
+  const idioma = useIdioma();
+  const coche = nombreEn(l.coche, idioma);
   return (
     <li className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 px-4 py-3">
       <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
@@ -62,15 +63,15 @@ function FilaHistorial({ l, eventos, ahora, busqueda }: { l: Limpieza; eventos: 
         </p>
         {r.limpio && (
           <p className="text-sm text-muted-foreground">
-            Limpió: {nombreAutorEvento(r.limpio.autor)} · {fechaYHora(r.limpio.fecha, ahora)}
+            {tx(idioma, "Limpió", "Cleaned by")}: {lineaEvento(r.limpio, ahora, idioma)}
           </p>
         )}
         {r.reviso && (
           <p className="text-sm text-muted-foreground">
-            Revisó: {nombreAutorEvento(r.reviso.autor)} · {fechaYHora(r.reviso.fecha, ahora)}
+            {tx(idioma, "Revisó", "Reviewed by")}: {lineaEvento(r.reviso, ahora, idioma)}
           </p>
         )}
-        {r.sinRevisar && <p className="text-sm text-muted-foreground">Sin revisar</p>}
+        {r.sinRevisar && <p className="text-sm text-muted-foreground">{tx(idioma, "Sin revisar", "Not reviewed yet")}</p>}
         {r.comentario && <p className="break-words text-sm text-peligro-texto">«{r.comentario}»</p>}
       </div>
 
@@ -79,9 +80,9 @@ function FilaHistorial({ l, eventos, ahora, busqueda }: { l: Limpieza; eventos: 
         <div className="flex flex-wrap gap-2 pt-2">
           {r.eventos.length > 0 && (
             <CollapsibleTrigger asChild>
-              <Button variant="outline" className="flex-auto gap-2 px-2 sm:flex-none sm:px-4" aria-label={`${abierto ? "Ocultar eventos" : "Ver eventos"} de ${coche}`}>
+              <Button variant="outline" className="flex-auto gap-2 px-2 sm:flex-none sm:px-4" aria-label={tx(idioma, `${abierto ? "Ocultar eventos" : "Ver eventos"} de ${coche}`, `${abierto ? "Hide events" : "See events"} of ${coche}`)}>
                 <ChevronDown className={cn("h-4 w-4 transition-transform motion-reduce:transition-none", abierto && "rotate-180")} aria-hidden="true" />
-                {abierto ? "Ocultar eventos" : "Ver eventos"}
+                {abierto ? tx(idioma, "Ocultar eventos", "Hide events") : tx(idioma, "Ver eventos", "See events")}
               </Button>
             </CollapsibleTrigger>
           )}
@@ -90,9 +91,9 @@ function FilaHistorial({ l, eventos, ahora, busqueda }: { l: Limpieza; eventos: 
               to={`/limpieza/ficha/${l.id}`}
               state={{ historial: busqueda } satisfies IdaDesdeHistorial}
               data-limpieza={l.id}
-              aria-label={`Ver la limpieza de ${coche}, ${fechaLarga(l.semana)}`}
+              aria-label={tx(idioma, `Ver la limpieza de ${coche}, ${fechaLarga(l.semana)}`, `See the cleaning of ${coche}, ${fechaLarga(l.semana, "en")}`)}
             >
-              Ver la limpieza
+              {tx(idioma, "Ver la limpieza", "See the cleaning")}
             </Link>
           </Button>
         </div>
@@ -104,7 +105,7 @@ function FilaHistorial({ l, eventos, ahora, busqueda }: { l: Limpieza; eventos: 
                   <Distintivos lista={[e.accion]} />
                   <span className="text-muted-foreground">
                     <span className="sr-only">· </span>
-                    {lineaEvento(e, ahora)}
+                    {lineaEvento(e, ahora, idioma)}
                   </span>
                 </p>
                 {/* El comentario de un rechazo es del jefe (entre comillas); el de una reasignación lo escribe la base de datos */}
@@ -120,6 +121,7 @@ function FilaHistorial({ l, eventos, ahora, busqueda }: { l: Limpieza; eventos: 
 
 const Historial = () => {
   const yo = usePerfil();
+  const idioma = useIdioma();
   const [params, setParams] = useSearchParams();
   const busqueda = params.toString() ? `?${params.toString()}` : "";
   const filtros = useMemo(() => leerFiltros(params), [params]);
@@ -162,31 +164,34 @@ const Historial = () => {
   const anunciada = useRef(clave);
   const total = limpiezas.length;
   const hayMas = !!historial.hasNextPage;
+  const sinCoincidencias = tx(idioma, "No hay limpiezas que coincidan con los filtros.", "No cleanings match the filters.");
   useEffect(() => {
     if (!cargada || historial.isFetching || anunciada.current === clave) return;
     anunciada.current = clave;
-    const texto = total ? `${limpiezasEnTexto(total)}${hayMas ? " o más" : ""}` : "No hay limpiezas que coincidan con los filtros.";
+    const texto = total ? `${limpiezasEnTexto(total, idioma)}${hayMas ? tx(idioma, " o más", " or more") : ""}` : sinCoincidencias;
     setAnuncio((previo) => (previo === texto ? texto + ESPACIO_DURO : texto));
-  }, [cargada, historial.isFetching, clave, total, hayMas]);
+  }, [cargada, historial.isFetching, clave, total, hayMas, idioma, sinCoincidencias]);
 
+  const volverAProbar = tx(idioma, "Volver a probar", "Try again");
+  const noCarga = tx(idioma, "No se ha podido cargar el historial. Vuelve a probar.", "The history could not be loaded. Try again.");
   let contenido: React.ReactNode;
   if (historial.isLoading) {
     contenido = <Cargando />;
   } else if (!paginas) {
     contenido = (
-      <AvisoError accion="Volver a probar" onAccion={() => void historial.refetch()}>
-        No se ha podido cargar el historial. Vuelve a probar.
+      <AvisoError accion={volverAProbar} onAccion={() => void historial.refetch()}>
+        {noCarga}
       </AvisoError>
     );
   } else if (!limpiezas.length) {
     contenido =
       primera.data === null ? (
-        <Vacio titulo="Todavía no hay limpiezas en el historial." icono={History} />
+        <Vacio titulo={tx(idioma, "Todavía no hay limpiezas en el historial.", "There are no cleanings in the history yet.")} icono={History} />
       ) : (
-        <Vacio titulo="No hay limpiezas que coincidan con los filtros." icono={History}>
+        <Vacio titulo={sinCoincidencias} icono={History}>
           {conFiltros && (
             <Button variant="outline" className="mt-4" onClick={() => setParams(new URLSearchParams(), { replace: true })}>
-              Quitar filtros
+              {tx(idioma, "Quitar filtros", "Clear filters")}
             </Button>
           )}
         </Vacio>
@@ -197,7 +202,7 @@ const Historial = () => {
         {agruparPorMartes(limpiezas).map((g) => (
           <section key={g.semana} className="space-y-2" aria-labelledby={`historial-${g.semana}`}>
             <h2 id={`historial-${g.semana}`} className="text-sm font-semibold text-muted-foreground">
-              {conMayuscula(fechaLarga(g.semana))}
+              {conMayuscula(fechaLarga(g.semana, idioma))}
             </h2>
             <ul className="divide-y overflow-hidden rounded-xl border">
               {g.limpiezas.map((l) => (
@@ -207,8 +212,8 @@ const Historial = () => {
           </section>
         ))}
         {historial.isFetchNextPageError && (
-          <AvisoError accion="Volver a probar" onAccion={() => void historial.fetchNextPage()}>
-            No se ha podido cargar el historial. Vuelve a probar.
+          <AvisoError accion={volverAProbar} onAccion={() => void historial.fetchNextPage()}>
+            {noCarga}
           </AvisoError>
         )}
         {historial.hasNextPage && !historial.isFetchNextPageError && (
@@ -221,7 +226,7 @@ const Historial = () => {
               onClick={() => !historial.isFetchingNextPage && void historial.fetchNextPage()}
             >
               {historial.isFetchingNextPage && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
-              Ver más
+              {tx(idioma, "Ver más", "See more")}
             </Button>
           </div>
         )}
@@ -231,10 +236,10 @@ const Historial = () => {
 
   return (
     <>
-      <BandaSinConexion visible={!enLinea}>Sin conexión. Lo que ves puede no estar al día.</BandaSinConexion>
+      <BandaSinConexion visible={!enLinea}>{tx(idioma, "Sin conexión. Lo que ves puede no estar al día.", "No connection. This may not be up to date.")}</BandaSinConexion>
       <main className="mx-auto max-w-3xl space-y-5 px-4 py-5 sm:py-6">
         <h1 ref={h1} tabIndex={-1} className="text-2xl font-bold focus:outline-none">
-          Historial de Limpieza
+          {tx(idioma, "Historial de Limpieza", "Cleaning history")}
         </h1>
         {/* Detrás del primer bloque: delante, `space-y-5` le pondría 20 px de más por arriba */}
         <p aria-live="polite" className="sr-only">
@@ -246,7 +251,7 @@ const Historial = () => {
           <div className="flex flex-col gap-2 sm:flex-row">
             <div className="relative flex-1">
               <Label htmlFor="historial-coche" className="sr-only">
-                Coche
+                {tx(idioma, "Coche", "Vehicle")}
               </Label>
               <Select value={filtros.coche ?? TODOS} onValueChange={(v) => cambiar({ coche: v === TODOS ? null : v })}>
                 <SelectTrigger id="historial-coche" className="h-11">
@@ -254,11 +259,11 @@ const Historial = () => {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={TODOS} className="min-h-11">
-                    Todos los coches
+                    {tx(idioma, "Todos los coches", "All vehicles")}
                   </SelectItem>
                   {(coches.data ?? []).map((c) => (
                     <SelectItem key={c.id} value={c.id} className="min-h-11">
-                      {c.activo ? c.nombre : `${c.nombre} (de baja)`}
+                      {c.activo ? nombreEn(c, idioma) : `${nombreEn(c, idioma)} ${tx(idioma, "(de baja)", "(no longer used)")}`}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -266,7 +271,7 @@ const Historial = () => {
             </div>
             <div className="relative sm:w-48">
               <Label htmlFor="historial-mes" className="sr-only">
-                Mes
+                {tx(idioma, "Mes", "Month")}
               </Label>
               <Select value={filtros.mes} onValueChange={(v) => cambiar({ mes: v })}>
                 <SelectTrigger id="historial-mes" className="h-11">
@@ -275,7 +280,7 @@ const Historial = () => {
                 <SelectContent>
                   {meses.map((m) => (
                     <SelectItem key={m} value={m} className="min-h-11">
-                      {nombreMes(m)}
+                      {nombreMes(m, idioma)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -285,7 +290,7 @@ const Historial = () => {
 
           <div role="group" aria-labelledby="historial-estado" className="relative">
             <p id="historial-estado" className="sr-only">
-              Estado
+              {tx(idioma, "Estado", "Status")}
             </p>
             {/* El chip se ve como los del almacén (30 px); el `after` alarga el objetivo táctil a 44 px y `gap-y-4` evita que se pisen */}
             <div className="flex flex-wrap gap-x-2 gap-y-4">
@@ -302,7 +307,7 @@ const Historial = () => {
                       activo ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:bg-accent",
                     )}
                   >
-                    {c.nombre}
+                    {tx(idioma, c.nombre, c.en)}
                   </button>
                 );
               })}
@@ -310,8 +315,12 @@ const Historial = () => {
           </div>
         </div>
 
-        {/* Solo el jefe. Va detrás del mes, que es el que se descarga */}
-        {yo.rol === "admin" && <InformeMensual mes={filtros.mes} autor={yo.nombre} enLinea={enLinea} />}
+        {/* Solo el jefe, y solo en español. Va detrás del mes, que es el que se descarga */}
+        {yo.rol === "admin" && (
+          <div lang="es">
+            <InformeMensual mes={filtros.mes} autor={yo.nombre} enLinea={enLinea} />
+          </div>
+        )}
 
         {contenido}
       </main>

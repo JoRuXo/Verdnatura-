@@ -20,6 +20,7 @@ Los martes, el empleado de limpieza limpia los coches eléctricos de la empresa 
 - 3D: los coches se modelan solo dentro de Limpieza, a partir de las fotos que trae Alberto.
 - Coches, checklist y fotos por punto se deciden al ver los coches: son **datos editables**, no código.
 - Ninguna cuenta (real ni de prueba) se crea sin permiso de Alberto.
+- Modo fácil y dos idiomas (2026-12-15): la pantalla del empleado está pensada para usarse sin experiencia previa, en español o en inglés, y lee el paso en voz alta. Un punto por pantalla, con el dibujo del coche y un solo botón grande. Manda la maqueta `docs/limpieza/maqueta-facil.html`. Lo que es solo del jefe (Revisar, Gestión, informe) sigue en español.
 
 ## 3. Fuera de alcance (esta versión)
 - Avisos por correo, push o mensajería: solo contador en la app.
@@ -71,8 +72,9 @@ Si hay un solo `admin` y es él quien limpia, su limpieza se queda en `enviada` 
 Detalle en la migración de la fase 2. Una sola migración nueva; las aplicadas no se tocan.
 
 - **Roles:** `perfiles.rol` admite `limpieza`. `es_usuario()` pasa a ser «activo y rol `admin` o `equipo`» (así `limpieza` queda fuera del almacén sin tocar políticas). Nueva `en_limpieza()`: activo y rol `admin` o `limpieza`. Nueva política «Ver mi perfil» (`id = auth.uid()`).
-- **`coches`:** id, nombre, alias o matrícula, notas, orden, activo.
-- **`limpieza_puntos`:** id, coche_id (vacío = común), nombre, pide_foto, orden, activo.
+- **`coches`:** id, nombre, `nombre_en` (nombre en inglés; vacío = sale el español), `ilustracion` (qué dibujo le toca; null = ninguno), alias o matrícula, notas, orden, activo.
+- **`limpieza_puntos`:** id, coche_id (vacío = común), nombre, `nombre_en`, `zona` (parte del dibujo que se señala; null = ninguna), pide_foto, orden, activo.
+- Las claves de `ilustracion` y `zona` son las de `src/limpieza/ilustraciones/catalogo.ts` y las limita un `CHECK`: añadir una pide también una migración. Estos cuatro campos llegan con `20261217000000_limpieza_dibujos_e_idioma.sql`, que se aplica **antes** de publicar la app que los pide.
 - **`limpiezas`:** id, coche_id, semana (`date`, siempre martes), estado, limpiado_por, limpiado_en, revisado_por, revisado_en, comentario. Único por (coche_id, semana). Ningún rol inserta ni borra desde la app: solo `preparar_semana()`. `limpiado_por`, `limpiado_en`, `revisado_por` y `revisado_en` los pone la base de datos.
 - **`limpieza_resultados`:** limpieza_id, punto_id, hecho, ruta_foto. Clave (limpieza_id, punto_id). La base de datos rechaza cualquier cambio (alta, edición o borrado, de cualquier rol, `admin` incluido) si la limpieza está `enviada` o `aprobada`.
 - **Reglas en un trigger `BEFORE UPDATE` de `limpiezas`:** envío solo desde pendiente o rechazada, solo en las suyas y con todo completo; revisión solo desde enviada, nunca por quien limpió; rechazo con comentario.
@@ -88,8 +90,8 @@ Detalle en la migración de la fase 2. Una sola migración nueva; las aplicadas 
 ## 7. Flujo
 1. Martes (o al abrir la sección): `preparar_semana()` crea una limpieza `pendiente` por coche activo.
 2. El empleado entra con su cuenta y cae directamente en Limpieza > «Esta semana».
-3. Abre un coche, marca cada punto y hace la foto donde se pide. Las fotos se comprimen en el móvil antes de subir.
-4. Con todo completo se activa «Marcar como limpio» y la limpieza pasa a `enviada`.
+3. Abre un coche y hace los puntos de uno en uno: «Hecho» o «Hacer foto». Las fotos se comprimen en el móvil y suben mientras sigue.
+4. Al final, el repaso. Con todo completo, «He terminado» (antes «Marcar como limpio») pasa la limpieza a `enviada` y lleva al siguiente coche.
 5. El jefe ve el contador de pendientes de revisar, abre la cola, mira las fotos grandes y aprueba, o rechaza con comentario. Si la limpió él mismo, la tiene que revisar otro `admin`.
 6. Si se rechaza, el empleado ve el comentario, corrige y vuelve a enviar.
 7. Cada mes, el jefe saca el Excel. A los 90 días las fotos se borran; los datos se quedan.
@@ -217,6 +219,21 @@ Pasos 6.1 a 6.3 hechos el 2026-12-15 (agente `limpieza`; el director le cedió 6
 - [x] Una limpieza con fotos ya borradas se sigue viendo, con el aviso «Foto borrada a los 90 días». *Prueba:* `fotoBorrada` en `modelo.ts` (tests «foto borrada a los 90 días» y «una foto borrada a los 90 días va aparte…» de `modelo.test.ts`) y, en `pantallas.test.tsx`, «aprobada con la foto ya borrada…», «aprobada con un punto que no pedía foto cuando se hizo: no dice que se borró», «rechazada antigua con la foto borrada: dice que falta y deja hacerla otra vez» y «una ya aprobada con las fotos borradas a los 90 días se sigue viendo y lo dice». Solo se afirma cuando es seguro (DISENO §13.2).
 - [ ] Por decidir, sin hacer: que las notas del coche sean solo del jefe también en la base de datos. Hoy la app no se las pide al empleado, pero la política «Ver coches» (`en_limpieza()`) le deja leerlas. Haría falta una migración nueva (de `datos-supabase`) con una tabla aparte y `es_admin()`.
 - [ ] Opcional, sin hacer: una función en la base de datos que guarde el orden de coches o puntos en una sola operación (otra migración). Hoy son varias escrituras: si una falla, puede quedar a medias, y la app lo dice y enseña lo que ha quedado.
+
+### Modo fácil y dos idiomas (2026-12-15)
+Código hecho el 2026-12-15 (agente `limpieza`), sin commit. Diseño en DISENO §14 y textos en TEXTOS §16. Sustituye a la lista de puntos de la fase 4 cuando la limpieza se puede editar; las reglas de la fase 4 siguen y sus pruebas se han adaptado. Falta: aplicar la migración `20261217000000`, `revisor` y probarlo en un móvil de verdad (cámara y voz).
+- [x] Esta semana: selector Español / English, «¿Cuál vas a limpiar?», «Te quedan N» y tarjetas con el dibujo y un estado sencillo. *Prueba:* «Esta semana» en `pantallas.test.tsx`.
+- [x] Un punto por pantalla: se entra en el primero sin completar (devuelta o completa, en el repaso). «Hecho» y «Sí, vale» avanzan sin esperar a la red. *Prueba:* «ficha del coche, paso a paso» en `pantallas.test.tsx` y «paso a paso: por dónde se empieza…» en `modelo.test.ts`.
+- [x] Repetir una foto mientras sube la anterior guarda siempre la última. *Prueba:* ««Hacer otra foto» mientras sube la primera…».
+- [x] Un doble toque no marca también el paso siguiente, ni envía el coche, ni sale de la ficha. *Prueba:* «un doble toque en «Hecho»…», «un doble toque en «Atrás»…» y «con algo sin guardar, el segundo toque…».
+- [x] Una foto vieja no pasa por nueva: en una devuelta sale como «Foto de antes» y, si la nueva no se puede guardar, el paso sigue faltando aunque se salga, hasta repetirla o elegir la de antes. *Prueba:* «foto de antes de la devolución» (`modelo.test.ts`), las tres «devuelta: …foto…», «también se puede elegir la de antes…» y «tras 3 intentos fallidos…» (`pantallas.test.tsx`).
+- [x] Dos limpiezas del mismo coche se distinguen por su martes en los pasos, en el repaso y en «¡Listo!». *Prueba:* «el mismo coche de dos martes» (`modelo.test.ts`) y «una limpieza de otro martes lo dice…».
+- [x] Sin red y sin datos, la ficha no dice que la limpieza no existe. *Prueba:* «sin red y sin nada en memoria…».
+- [x] Las listas de dibujos y zonas de la migración son las de `catalogo.ts`. *Prueba:* «la lista de … de la migración es la del catálogo» (`catalogo.test.ts`).
+- [x] El repaso dice qué falta y lleva a ello; no se envía si falta algo o si una foto nueva no se ha podido subir. *Prueba:* «si falta algo, el repaso dice qué…» y «una foto que no se sube sale en el repaso…».
+- [x] Todo lo que ve el empleado está en los dos idiomas; sin nombre en inglés sale el español. Revisar, Gestión y el informe, solo en español. *Prueba:* «en inglés: …» (`pantallas.test.tsx`, `historial.test.tsx`), «textos en inglés» (`modelo.test.ts`) y «Revisar y Gestión siguen en español…».
+- [x] Gestión guarda el nombre en inglés, el dibujo (con vista previa) y la zona; sin dibujo o sin zona, null. *Prueba:* «nombre en inglés y dibujo…» y «nombre en inglés y zona del dibujo…» en `gestion.test.tsx`.
+- [ ] Recorrido en un móvil de verdad: cámara, «Escuchar» en los dos idiomas y letra grande del sistema.
 
 ### Fase 7. Coches en 3D (cuando lleguen las fotos)
 - [ ] `src/limpieza/coche3d.ts`: modelo procedural con el estilo de `src/nave/armario.ts` (funciones puras y test), con ruedas.

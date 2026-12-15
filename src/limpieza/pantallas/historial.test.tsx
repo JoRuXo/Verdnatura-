@@ -108,6 +108,7 @@ vi.mock("@/exportar/marca", () => ({ cargarMarca: async () => ({ logo: "data:ima
 import PaginaLimpieza from "../PaginaLimpieza";
 import { mesActual, mesEnFrase, semanaActual, semanaDe } from "../modelo";
 import type { InformeMes } from "../informe";
+import { cambiarIdioma } from "@/lib/idioma";
 
 beforeAll(() => {
   // Radix (Select, Dialog) necesita esto y jsdom no lo trae
@@ -136,7 +137,7 @@ const DEL_MES_ANTERIOR = [1, 2, 3, 4, 5, 6].map(semanaMenos).find((s) => !s.star
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 /** Los filtros de la dirección solo aceptan uuid, como la base de datos. */
 const idCoche = (n: number) => `00000000-0000-4000-9000-${String(n).padStart(12, "0")}`;
-const coche = (n: number, activo = true) => ({ id: idCoche(n), nombre: `Coche ${n}`, alias: "", notas: "", orden: n, activo, created_at: "", updated_at: "" });
+const coche = (n: number, activo = true) => ({ id: idCoche(n), nombre: `Coche ${n}`, nombre_en: n === 2 ? "" : `Vehicle ${n}`, ilustracion: null, alias: "", notas: "", orden: n, activo, created_at: "", updated_at: "" });
 const limpieza = (n: number, o: Fila = {}): Fila => ({
   id: id(n),
   coche_id: idCoche(n),
@@ -249,7 +250,10 @@ beforeEach(() => {
   excel.descargar.mockClear();
   Object.defineProperty(navigator, "onLine", { value: true, configurable: true });
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  act(() => cambiarIdioma("es"));
+});
 
 // ---------------------------------------------------------------------------
 describe("historial de Limpieza", () => {
@@ -277,6 +281,20 @@ describe("historial de Limpieza", () => {
     // Por defecto, solo el mes en curso
     expect(screen.getByRole("combobox", { name: "Mes" })).toHaveTextContent(/\d{4}$/);
     expect(screen.getAllByRole("link", { name: /^Ver la limpieza de Coche 1/ })).toHaveLength(1);
+  });
+
+  it("en inglés: textos, meses y estados; el coche sin nombre en inglés sale con el español", async () => {
+    cambiarIdioma("en");
+    abrir("/limpieza/historial");
+    expect(await screen.findByRole("heading", { level: 1, name: "Cleaning history" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 2, name: /^Tuesday / })).toBeInTheDocument();
+    expect(within(fila("Vehicle 1")).getByText("Approved")).toBeInTheDocument();
+    expect(fila("Vehicle 1")).toHaveTextContent(/Cleaned by: Empleado de prueba · today, \d\d:\d\d/);
+    expect(within(fila("Coche 2")).getByText("Sent back")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^See the cleaning of Vehicle 1, Tuesday/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("link", { name: "History" })).toHaveAttribute("aria-current", "page");
+    expect(document.documentElement.lang).toBe("en");
   });
 
   it("«Ver eventos» despliega cada evento con su distintivo; la reasignación, con «Reasignada»", async () => {

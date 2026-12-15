@@ -3,6 +3,14 @@ import {
   agruparPorMartes,
   DISTINTIVOS,
   aParams,
+  cocheDeFila,
+  mensaje,
+  mensajeDeError,
+  nombreDistintivo,
+  pasoInicial,
+  puntoDeFila,
+  siguientePaso,
+  textoQuedan,
   candidatosReasignar,
   distintivosHistorial,
   etiquetaPersona,
@@ -48,12 +56,15 @@ import {
   esUuid,
   fechaLarga,
   fotoBorrada,
+  fotoDeAntes,
   MAXIMO_INTENTOS,
   motivoSinPermiso,
   quedaPorReintentar,
   horaEnAmsterdam,
   MENSAJES,
   nombreFila,
+  otroMartes,
+  retrasadoDe,
   progreso,
   puntosDe,
   puntosQueFaltan,
@@ -74,6 +85,8 @@ const MARTES_8 = a("2026-12-08T10:00:00Z");
 const punto = (id: string, nombre: string, o: Partial<Punto> = {}): Punto => ({
   id,
   nombre,
+  nombreEn: "",
+  zona: null,
   cocheId: null,
   pideFoto: false,
   orden: 0,
@@ -92,7 +105,7 @@ const limpieza = (o: Partial<Limpieza> & { id: string }): Limpieza => ({
   comentario: "",
   resultados: [],
   ...o,
-  coche: { id: `c-${o.id}`, nombre: `Coche ${o.id}`, alias: "", orden: Number(o.id), activo: true, ...o.coche },
+  coche: { id: `c-${o.id}`, nombre: `Coche ${o.id}`, nombreEn: "", ilustracion: null, alias: "", orden: Number(o.id), activo: true, ...o.coche },
 });
 
 describe("el martes de la semana", () => {
@@ -257,6 +270,95 @@ describe("qué falta", () => {
   });
 });
 
+describe("paso a paso: por dónde se empieza y qué toca después", () => {
+  const puntos = [punto("a", "Asientos"), punto("b", "Ruedas"), punto("c", "Cristales"), punto("d", "Suelo")];
+  const hechos =
+    (...ids: string[]) =>
+    (p: Punto) =>
+      ids.includes(p.id);
+
+  it("se empieza en el primero sin hacer; sin nada por hacer o devuelta por el jefe, en el repaso", () => {
+    expect(pasoInicial("pendiente", puntos, hechos())).toBe("a");
+    expect(pasoInicial("pendiente", puntos, hechos("a", "c"))).toBe("b");
+    expect(pasoInicial("pendiente", puntos, hechos("a", "b", "c", "d"))).toBeNull();
+    expect(pasoInicial("pendiente", [], hechos())).toBeNull();
+    expect(pasoInicial("rechazada", puntos, hechos("a"))).toBeNull();
+  });
+
+  it("después toca el siguiente sin hacer; si detrás no queda ninguno, el repaso (aunque falte uno de antes)", () => {
+    expect(siguientePaso(puntos, "a", hechos("a"))).toBe("b");
+    expect(siguientePaso(puntos, "a", hechos("a", "b"))).toBe("c");
+    expect(siguientePaso(puntos, "d", hechos("a", "d"))).toBeNull();
+  });
+});
+
+describe("textos en inglés (por defecto, español)", () => {
+  const cristales = punto("2", "Cristales", { pideFoto: true, nombreEn: "Windows" });
+
+  it("fechas, meses y horas", () => {
+    expect(fechaLarga("2026-12-08", "en")).toBe("Tuesday 8 December");
+    expect(cuando("2026-12-08T09:42:00Z", MARTES_8, "en")).toBe("today at 10:42");
+    expect(cuando("2026-12-01T16:10:00Z", MARTES_8, "en")).toBe("on 1 December at 17:10");
+    expect(cuandoConDia("2026-12-08T11:05:00Z", MIERCOLES_9, "en")).toBe("on Tuesday 8 at 12:05");
+    expect(fechaYHora("2026-12-08T09:42:00Z", MIERCOLES_9, "en")).toBe("8 December, 10:42");
+    expect(nombreMes("2026-12", "en")).toBe("December 2026");
+  });
+
+  it("qué falta, con el nombre en inglés; si no lo tiene, sale el español", () => {
+    expect(textoFalta([cristales], "en")).toBe("Missing: the photo of Windows.");
+    expect(textoFalta([punto("1", "Volante"), cristales], "en")).toBe("Missing: Volante and the photo of Windows.");
+    expect(textoFalta([cristales])).toBe("Falta: la foto de Cristales.");
+  });
+
+  it("estado, fila, cuántos quedan y errores", () => {
+    const l = limpieza({ id: "2", semana: "2026-12-01", estado: "rechazada", coche: { id: "c-2", nombre: "Coche 2", nombreEn: "Vehicle 2", ilustracion: null, alias: "", orden: 2, activo: true } });
+    expect(nombreFila(l, 1, 5, MARTES_8, "en")).toBe("Vehicle 2, Needs fixing, Late, Tuesday 1 December");
+    expect(nombreDistintivo("enviada")).toBe("Enviada");
+    expect(nombreDistintivo("enviada", "en")).toBe("Sent");
+    expect([textoQuedan(1), textoQuedan(3), textoQuedan(1, "en")]).toEqual(["Te queda 1", "Te quedan 3", "1 left"]);
+    expect(mensajeDeError({ hint: "incompleta" }, "en")).toBe("Some steps or photos are missing. Check them and try again.");
+    expect(mensaje("sin_puntos")).toBe(MENSAJES.sin_puntos);
+    const sinRed = { editable: true, enLinea: false, guardando: false, puntos: [cristales], resultados: [] };
+    expect(estadoEnvio(sinRed, "en").texto).toBe("No connection. You can send it when the network is back.");
+  });
+
+  it("ningún error se queda sin traducir", () => {
+    for (const codigo of Object.keys(MENSAJES) as (keyof typeof MENSAJES)[]) expect(mensaje(codigo, "en")).not.toBe(MENSAJES[codigo]);
+  });
+});
+
+describe("foto de antes de la devolución", () => {
+  const cristales = punto("p-2", "Cristales", { pideFoto: true });
+  const devuelta = { estado: "rechazada", revisadoEn: "2026-12-08T11:05:00Z" } as const;
+  const foto = (actualizadoEn?: string): Resultado => ({ puntoId: "p-2", hecho: true, rutaFoto: "l-1/a.jpg", actualizadoEn });
+
+  it("lo es si se guardó antes de que el jefe la devolviera; la repetida después, no", () => {
+    expect(fotoDeAntes(devuelta, cristales, foto("2026-12-08T09:42:00Z"))).toBe(true);
+    expect(fotoDeAntes(devuelta, cristales, foto("2026-12-08T11:20:00Z"))).toBe(false);
+  });
+
+  it("no lo es la recién guardada (sin fecha), un punto sin foto ni una limpieza que no está devuelta", () => {
+    expect(fotoDeAntes(devuelta, cristales, foto())).toBe(false);
+    expect(fotoDeAntes(devuelta, punto("p-1", "Asientos"), { ...foto("2026-12-08T09:42:00Z"), rutaFoto: null })).toBe(false);
+    expect(fotoDeAntes(devuelta, cristales, { ...foto("2026-12-08T09:42:00Z"), rutaFoto: null })).toBe(false);
+    expect(fotoDeAntes({ estado: "pendiente", revisadoEn: null }, cristales, foto("2026-12-08T09:42:00Z"))).toBe(false);
+  });
+
+  it("sigue valiendo para enviar", () => {
+    const o = { editable: true, enLinea: true, guardando: false, puntos: [cristales], resultados: [foto("2026-12-08T09:42:00Z")] };
+    expect(estadoEnvio(o).puede).toBe(true);
+  });
+});
+
+describe("el mismo coche de dos martes", () => {
+  it("la de otro martes dice cuál; la de este, nada", () => {
+    expect(otroMartes({ semana: "2026-12-01" }, MARTES_8)).toBe("Martes 1 de diciembre");
+    expect(retrasadoDe({ semana: "2026-12-01" }, MARTES_8)).toBe("Retrasado · Martes 1 de diciembre");
+    expect(retrasadoDe({ semana: "2026-12-01" }, MARTES_8, "en")).toBe("Late · Tuesday 1 December");
+    expect([otroMartes({ semana: "2026-12-08" }, MARTES_8), retrasadoDe({ semana: "2026-12-08" }, MARTES_8)]).toEqual(["", ""]);
+  });
+});
+
 describe("cuándo se puede enviar", () => {
   const puntos = [punto("p-1", "Asientos"), punto("p-2", "Cristales", { pideFoto: true })];
   const completo: Resultado[] = [
@@ -310,7 +412,7 @@ describe("Esta semana", () => {
     limpieza({ id: "5", estado: "aprobada" }),
     limpieza({ id: "6", estado: "rechazada", semana: "2026-11-24" }),
     limpieza({ id: "7", estado: "aprobada", semana: "2026-12-01" }),
-    limpieza({ id: "8", coche: { id: "c-8", nombre: "Coche 8", alias: "", orden: 8, activo: false } }),
+    limpieza({ id: "8", coche: { id: "c-8", nombre: "Coche 8", nombreEn: "", ilustracion: null, alias: "", orden: 8, activo: false } }),
     limpieza({ id: "9", estado: "enviada", semana: "2026-12-01" }),
   ];
 
@@ -336,9 +438,9 @@ describe("Esta semana", () => {
   });
 
   it("nombre accesible de la fila: estado, fecha si no es de esta semana y progreso", () => {
-    expect(nombreFila(lista[2], 1, 5, MARTES_8)).toBe("Coche 2, retrasada, martes 1 de diciembre, 1 de 5 hechos");
-    expect(nombreFila(lista[0], 0, 5, MARTES_8)).toBe("Coche 4, pendiente, 0 de 5 hechos");
-    expect(nombreFila(lista[5], 5, 5, MARTES_8)).toBe("Coche 6, rechazada, retrasada, martes 24 de noviembre, 5 de 5 hechos");
+    expect(nombreFila(lista[2], 1, 5, MARTES_8)).toBe("Coche 2, Retrasado, Martes 1 de diciembre, Seguir: 1 de 5");
+    expect(nombreFila(lista[0], 0, 5, MARTES_8)).toBe("Coche 4");
+    expect(nombreFila(lista[5], 5, 5, MARTES_8)).toBe("Coche 6, Hay que corregir, Retrasado, Martes 24 de noviembre");
   });
 });
 
@@ -356,12 +458,19 @@ describe("filas de la base de datos", () => {
       comentario: "Los cristales siguen sucios",
       created_at: "",
       updated_at: "",
-      coches: { id: "c-1", nombre: "Coche 1", alias: "C-01", orden: 1, activo: true },
+      coches: { id: "c-1", nombre: "Coche 1", nombre_en: "Vehicle 1", ilustracion: "carretilla", alias: "C-01", orden: 1, activo: true },
       limpieza_resultados: [{ limpieza_id: "l-1", punto_id: "p-1", hecho: true, ruta_foto: "l-1/a.jpg", created_at: "2026-12-08T09:30:00Z", updated_at: "2026-12-08T09:31:00Z" }],
     });
     expect(l.estado).toBe("rechazada");
-    expect(l.coche.nombre).toBe("Coche 1");
+    expect(l.coche).toEqual({ id: "c-1", nombre: "Coche 1", nombreEn: "Vehicle 1", ilustracion: "carretilla", alias: "C-01", orden: 1, activo: true });
     expect(l.resultados).toEqual([{ puntoId: "p-1", hecho: true, rutaFoto: "l-1/a.jpg", creadoEn: "2026-12-08T09:30:00Z", actualizadoEn: "2026-12-08T09:31:00Z" }]);
+  });
+
+  it("un punto con su nombre en inglés y su zona; una zona o un dibujo que la app no conoce se quedan en nada", () => {
+    const fila = { id: "p-1", coche_id: null, nombre: "Ruedas", nombre_en: "Wheels", zona: "ruedas", pide_foto: false, orden: 1, activo: true, created_at: "", updated_at: "" };
+    expect(puntoDeFila(fila)).toMatchObject({ nombre: "Ruedas", nombreEn: "Wheels", zona: "ruedas" });
+    expect(puntoDeFila({ ...fila, zona: "alas" }).zona).toBeNull();
+    expect(cocheDeFila({ id: "c-1", nombre: "Coche 1", nombre_en: "", ilustracion: "avion", alias: "", orden: 1, activo: true }).ilustracion).toBeNull();
   });
 
   it("un id mal escrito en la dirección no es un uuid", () => {

@@ -20,6 +20,7 @@ import {
   quedaPorReintentar,
   reasignarCambioLaLimpieza,
   esSuya,
+  sePuedeEditar,
   sePuedeReasignar,
   semanaActual,
   type CodigoError,
@@ -463,14 +464,14 @@ async function codigoEnFicha(error: unknown, limpiezaId: string, yo: string): Pr
   return motivoSinPermiso(data ? { estado: aEstado(data.estado), limpiadoPor: data.limpiado_por } : null, yo, "ficha");
 }
 
-/** «Marcar como limpio». La base de datos comprueba todo otra vez (trigger limpieza_reglas). */
+/** «He terminado». La base de datos comprueba todo otra vez (trigger limpieza_reglas). */
 export async function enviarLimpieza(id: string) {
   const { data, error } = await supabase.from("limpiezas").update({ estado: "enviada" }).eq("id", id).select("id");
   if (error) throw error;
   if (!data?.length) throw new ErrorLimpieza("sin_permiso");
 }
 
-/** Envía y deja la lista de Esta semana al día antes de volver a ella (el tiempo real la confirma). */
+/** Envía y deja al día Esta semana y la ficha, que es lo que se ve justo después (el tiempo real lo confirma). */
 export function useEnviar(yo: string) {
   const queryClient = useQueryClient();
   return useCallback(
@@ -480,9 +481,12 @@ export function useEnviar(yo: string) {
       } catch (e) {
         throw new ErrorLimpieza(await codigoEnFicha(e, id, yo));
       }
-      const ahora = new Date().toISOString();
+      const enviada = { estado: "enviada", limpiadoPor: yo, limpiadoEn: new Date().toISOString(), comentario: "" } as const;
+      // Una lectura que empezó antes de enviar la volvería a enseñar sin enviar
+      await queryClient.cancelQueries({ queryKey: claveFicha(id) });
+      queryClient.setQueryData<DatosFicha>(claveFicha(id), (d) => (d ? { ...d, limpieza: { ...d.limpieza, ...enviada } } : d));
       queryClient.setQueryData<DatosSemana>(claveSemana(semanaActual()), (d) =>
-        d ? { ...d, limpiezas: d.limpiezas.map((l) => (l.id === id ? { ...l, estado: "enviada", limpiadoEn: ahora, comentario: "" } : l)) } : d,
+        d ? { ...d, limpiezas: d.limpiezas.map((l) => (l.id === id ? { ...l, ...enviada } : l)) } : d,
       );
       void queryClient.invalidateQueries({ queryKey: CLAVE_LIMPIEZA });
     },
@@ -509,6 +513,20 @@ type Operaciones = ReadonlyMap<string, Operacion>;
 const NINGUNA: Operaciones = new Map();
 const operaciones = new Map<string, Operaciones>();
 const reintentos = new Map<string, () => void>();
+// Un punto se puede repetir sin esperar al guardado anterior («Hacer otra foto» mientras sube
+// la primera, quitar una marca recién puesta): manda el último. Cada guardado lleva su turno y
+// los de un mismo punto se escriben de uno en uno, así el viejo nunca pisa al nuevo.
+let ultimoTurno = 0;
+const turnos = new Map<string, number>();
+const colas = new Map<string, Promise<unknown>>();
+function enCola<T>(clave: string, escribir: () => Promise<T>): Promise<T> {
+  const turno = (colas.get(clave) ?? Promise.resolve()).then(escribir);
+  colas.set(
+    clave,
+    turno.catch(() => {}),
+  );
+  return turno;
+}
 const oyentes = new Set<() => void>();
 
 const suscribir = (f: () => void) => {
@@ -550,6 +568,9 @@ export function vaciarLimpiezaLocal() {
   for (const ops of operaciones.values()) for (const op of ops.values()) soltarVista(op);
   operaciones.clear();
   reintentos.clear();
+  // Lo que aún estaba subiendo ya no tiene turno: no se guarda ni vuelve a aparecer
+  turnos.clear();
+  colas.clear();
   cancelarAprobaciones();
   olvidarFotosFirmadas();
   oyentes.forEach((f) => f());
@@ -571,6 +592,13 @@ if (typeof window !== "undefined") {
 }
 
 type AlTerminar = (ok: boolean, codigo?: CodigoError) => void;
+
+/**
+ * En el paso a paso el botón grande está siempre en el mismo sitio: al cambiar de pantalla no
+ * hace caso durante este rato, o un doble toque en «Hecho» marcaría también el paso siguiente
+ * (o enviaría el coche). Las pruebas lo quitan.
+ */
+export const GUARDA_PASO = { ms: 500 };
 
 /** Guardados de una ficha: marcar un punto, subir su foto y reintentar. */
 export function useOperaciones(limpiezaId: string, yo: string) {
@@ -594,17 +622,38 @@ export function useOperaciones(limpiezaId: string, yo: string) {
       if (!quedaPorReintentar(codigo, intentos)) void queryClient.invalidateQueries({ queryKey: claveFicha(limpiezaId) });
     };
 
+    /** Da turno a un guardado de un punto. `vigente`: si no ha empezado otro después. */
+    const pedirTurno = (puntoId: string) => {
+      const clave = `${limpiezaId}/${puntoId}`;
+      const turno = ++ultimoTurno;
+      turnos.set(clave, turno);
+      const vigente = () => turnos.get(clave) === turno;
+      /** Escribe en la base de datos y lo enseña. false: otro guardado lo ha sustituido antes de escribir. */
+      const guardar = (cambios: { hecho: boolean; ruta_foto?: string }) =>
+        enCola(clave, async () => {
+          if (!vigente()) return false;
+          const r = await guardarResultado(limpiezaId, puntoId, cambios);
+          if (cambios.ruta_foto) await firmarFotosLimpieza([cambios.ruta_foto]).catch((e) => console.warn("No se ha podido pedir la foto", e));
+          await guardado(r);
+          return true;
+        });
+      return { vigente, guardar };
+    };
+
     const marcar = (puntoId: string, hecho: boolean, alTerminar?: AlTerminar) => {
+      const { vigente, guardar } = pedirTurno(puntoId);
       let intentos = 0;
       const hacer = async () => {
         intentos += 1;
         poner(limpiezaId, puntoId, { tipo: "casilla", hecho, estado: "guardando", intentos });
         try {
-          await guardado(await guardarResultado(limpiezaId, puntoId, { hecho }));
+          await guardar({ hecho });
+          if (!vigente()) return;
           poner(limpiezaId, puntoId, null);
           alTerminar?.(true);
         } catch (e) {
           const codigo = await codigoEnFicha(e, limpiezaId, yo);
+          if (!vigente()) return;
           poner(limpiezaId, puntoId, { tipo: "casilla", hecho, estado: "error", codigo, intentos });
           fallo(codigo, intentos);
           alTerminar?.(false, codigo);
@@ -616,6 +665,7 @@ export function useOperaciones(limpiezaId: string, yo: string) {
 
     /** La foto marca el punto: sube, guarda la ruta y `hecho` en una sola operación. */
     const foto = (puntoId: string, archivo: File, alTerminar?: AlTerminar) => {
+      const { vigente, guardar } = pedirTurno(puntoId);
       const vista = URL.createObjectURL(archivo);
       let ruta: string | undefined;
       let intentos = 0;
@@ -625,13 +675,14 @@ export function useOperaciones(limpiezaId: string, yo: string) {
         try {
           // Si ya se subió y falló al guardar, no se sube otra vez
           ruta ??= await subirFotoLimpieza(limpiezaId, archivo);
-          const r = await guardarResultado(limpiezaId, puntoId, { hecho: true, ruta_foto: ruta });
-          await firmarFotosLimpieza([ruta]).catch((e) => console.warn("No se ha podido pedir la foto", e));
-          await guardado(r);
+          // Si entretanto se ha hecho otra, esta no se guarda: su archivo se borra solo a los 90 días (fotos_caducadas())
+          await guardar({ hecho: true, ruta_foto: ruta });
+          if (!vigente()) return;
           poner(limpiezaId, puntoId, null);
           alTerminar?.(true);
         } catch (e) {
           const codigo = await codigoEnFicha(e, limpiezaId, yo);
+          if (!vigente()) return;
           poner(limpiezaId, puntoId, { tipo: "foto", archivo, vista, ruta, estado: "error", codigo, intentos });
           fallo(codigo, intentos);
           alTerminar?.(false, codigo);
@@ -643,14 +694,25 @@ export function useOperaciones(limpiezaId: string, yo: string) {
 
     const reintentar = (puntoId: string) => reintentos.get(`${limpiezaId}/${puntoId}`)?.();
 
-    /** Al salir de la ficha se olvidan los fallos que no se pueden reintentar (no hay nada que perder). */
+    /** «Quedarme con la foto de antes»: se descarta la que no se pudo subir y vale la guardada. */
+    const descartarFallo = (puntoId: string) => {
+      if (operaciones.get(limpiezaId)?.get(puntoId)?.estado === "error") poner(limpiezaId, puntoId, null);
+    };
+
+    /**
+     * Al salir de la ficha se olvidan los fallos que no se pueden reintentar (no hay nada que
+     * perder). Menos el de una foto con otra guardada debajo: al volver, el paso saldría «Hecho»
+     * con la vieja. Ese sigue hasta repetirla o hasta elegir la de antes.
+     */
     const olvidarFallosFinales = () => {
+      const l = queryClient.getQueryData<DatosFicha>(claveFicha(limpiezaId))?.limpieza;
+      const conFoto = new Set(l && sePuedeEditar(l, yo) ? l.resultados.filter((r) => r.hecho && r.rutaFoto?.trim()).map((r) => r.puntoId) : []);
       for (const [puntoId, op] of operaciones.get(limpiezaId) ?? NINGUNA) {
-        if (op.estado === "error" && !sePuedeReintentarOp(op)) poner(limpiezaId, puntoId, null);
+        if (op.estado === "error" && !sePuedeReintentarOp(op) && !(op.tipo === "foto" && conFoto.has(puntoId))) poner(limpiezaId, puntoId, null);
       }
     };
 
-    return { marcar, foto, reintentar, olvidarFallosFinales };
+    return { marcar, foto, reintentar, descartarFallo, olvidarFallosFinales };
   }, [queryClient, limpiezaId, yo]);
 
   return { ops, ...acciones };

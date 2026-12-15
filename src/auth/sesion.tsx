@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Session } from "@supabase/supabase-js";
+import { tx, type Idioma } from "@/lib/idioma";
 import { supabase } from "@/integrations/supabase/client";
 import { aRol, type Rol } from "./acceso";
 import { terminarAntesDeSalir } from "./antesDeSalir";
@@ -87,17 +88,18 @@ function olvidarSesion() {
 export const ESPERA_SESION = { ms: 10_000, reintento: 15_000, salir: 5_000 };
 
 /** Mensaje claro para cada fallo al entrar. */
-export function mensajeEntrada(error: unknown) {
+export function mensajeEntrada(error: unknown, idioma: Idioma = "es") {
   const texto = error instanceof Error ? error.message : String(error ?? "");
   const codigo = (error as { code?: string } | null)?.code ?? "";
   if (codigo === "invalid_credentials" || /invalid login credentials/i.test(texto))
-    return "El correo o la contraseña no son correctos. Revísalos y vuelve a probar.";
+    return tx(idioma, "El correo o la contraseña no son correctos. Revísalos y vuelve a probar.", "The email or the password is wrong. Check them and try again.");
   if (codigo === "user_banned" || /banned/i.test(texto))
-    return "Este usuario ya no tiene acceso. Si crees que es un error, habla con un administrador.";
+    return tx(idioma, "Este usuario ya no tiene acceso. Si crees que es un error, habla con un administrador.", "This user no longer has access. If you think this is a mistake, talk to your boss.");
   if (codigo === "over_request_rate_limit" || /rate limit|too many/i.test(texto))
-    return "Demasiados intentos seguidos. Espera un minuto y vuelve a probar.";
-  if (/fetch|network|failed to/i.test(texto)) return "No hay conexión. Comprueba que tienes internet y vuelve a probar.";
-  return "No se ha podido entrar. Vuelve a probar en un momento.";
+    return tx(idioma, "Demasiados intentos seguidos. Espera un minuto y vuelve a probar.", "Too many tries. Wait one minute and try again.");
+  if (/fetch|network|failed to/i.test(texto))
+    return tx(idioma, "No hay conexión. Comprueba que tienes internet y vuelve a probar.", "No connection. Check your internet and try again.");
+  return tx(idioma, "No se ha podido entrar. Vuelve a probar en un momento.", "Could not sign in. Try again in a moment.");
 }
 
 export function ProveedorSesion({ children }: { children: ReactNode }) {

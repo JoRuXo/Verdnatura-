@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
@@ -28,12 +29,16 @@ import {
   type CocheGestion,
   type DatosGestion,
 } from "../useGestion";
+import { aIlustracion, ILUSTRACIONES, NOMBRE_ILUSTRACION, type Ilustracion } from "../ilustraciones/catalogo";
+import { DibujoCoche } from "../ilustraciones/DibujoCoche";
 import { AvisoError, Vacio } from "./comunes";
 import { BotonesOrden, DESACTIVADO, DialogoBaja, Grupo, MenuFila, OPCION, OPCION_PELIGRO } from "./GestionComunes";
 
 // Gestión > Coches (DISENO §7.1, TEXTOS §7): alta, edición, orden y baja.
 // Dar de baja pone activo = false: no se borra nada y el historial se conserva.
 
+/** Valor del selector de dibujo cuando no hay ninguno (Radix no admite ""). */
+const SIN_DIBUJO = "ninguno";
 const ANADIR = "[data-anadir]";
 const opciones = (id: string) => `[data-opciones="${id}"]`;
 
@@ -59,6 +64,8 @@ function DialogoCoche({
   onGuardado: (c: CocheGestion, nuevo: boolean) => Promise<void>;
 }) {
   const [nombre, setNombre] = useState("");
+  const [nombreEn, setNombreEn] = useState("");
+  const [ilustracion, setIlustracion] = useState<Ilustracion | null>(null);
   const [alias, setAlias] = useState("");
   const [notas, setNotas] = useState("");
   const [errorNombre, setErrorNombre] = useState<string | null>(null);
@@ -69,13 +76,21 @@ function DialogoCoche({
   useEffect(() => {
     if (!abierto) return;
     setNombre(coche?.nombre ?? "");
+    setNombreEn(coche?.nombreEn ?? "");
+    setIlustracion(coche?.ilustracion ?? null);
     setAlias(coche?.alias ?? "");
     setNotas(coche?.notas ?? "");
     setErrorNombre(null);
     setError(null);
   }, [abierto, coche]);
 
-  const sucio = abierto && (nombre !== (coche?.nombre ?? "") || alias !== (coche?.alias ?? "") || notas !== (coche?.notas ?? ""));
+  const sucio =
+    abierto &&
+    (nombre !== (coche?.nombre ?? "") ||
+      nombreEn !== (coche?.nombreEn ?? "") ||
+      ilustracion !== (coche?.ilustracion ?? null) ||
+      alias !== (coche?.alias ?? "") ||
+      notas !== (coche?.notas ?? ""));
   useAvisoAlSalir(sucio || guardando);
 
   const guardar = async () => {
@@ -89,7 +104,7 @@ function DialogoCoche({
     setError(null);
     setGuardando(true);
     try {
-      const datos = { nombre, alias, notas };
+      const datos = { nombre, nombreEn, ilustracion, alias, notas };
       const guardado = coche ? await editarCoche(coche.id, datos) : await crearCoche(datos, orden);
       await onGuardado(guardado, !coche);
       onCerrar();
@@ -148,6 +163,41 @@ function DialogoCoche({
                 {errorNombre}
               </p>
             )}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="coche-nombre-en">Nombre en inglés (opcional)</Label>
+            <Input
+              id="coche-nombre-en"
+              lang="en"
+              value={nombreEn}
+              onChange={(e) => setNombreEn(e.target.value)}
+              maxLength={60}
+              autoComplete="off"
+              aria-describedby="coche-nombre-en-ayuda"
+              className="h-11"
+            />
+            <p id="coche-nombre-en-ayuda" className="text-xs text-muted-foreground">
+              Lo ve quien usa la app en inglés. Si lo dejas vacío, sale el nombre en español.
+            </p>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="coche-dibujo">Dibujo</Label>
+            <Select value={ilustracion ?? SIN_DIBUJO} onValueChange={(v) => setIlustracion(aIlustracion(v))}>
+              <SelectTrigger id="coche-dibujo" className="h-11">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={SIN_DIBUJO} className="min-h-11">
+                  Sin dibujo
+                </SelectItem>
+                {ILUSTRACIONES.map((i) => (
+                  <SelectItem key={i} value={i} className="min-h-11">
+                    {NOMBRE_ILUSTRACION[i]}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <DibujoCoche ilustracion={ilustracion} className="h-36 w-full rounded-xl p-2" />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="coche-alias">Alias (opcional)</Label>

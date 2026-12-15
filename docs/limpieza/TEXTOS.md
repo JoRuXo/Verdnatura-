@@ -10,7 +10,7 @@ Cómo leer las tablas: **Clave** es el identificador sugerido para el código (`
 
 ## 0. Reglas de estilo
 
-- Español de España, tuteo (como el resto de la app: «Vuelve a probar», «Escribe»). Frases cortas. Sin emojis ni signos de exclamación.
+- Español de España, tuteo (como el resto de la app: «Vuelve a probar», «Escribe»). Frases cortas. Sin emojis ni signos de exclamación, salvo «¡Listo!» y «¡Todo limpio!» (sección 16).
 - Botones con verbo y objeto: «Añadir coche», «Marcar como limpio», «Rechazar». Nunca «Aceptar», «OK» ni «Sí / No».
 - Errores: qué ha pasado y qué hacer ahora. Sin culpar a nadie.
 - Dos verbos distintos para dos cosas distintas:
@@ -85,6 +85,8 @@ Nota de vocabulario: la app de almacén llama «Administrador» al rol `admin` e
 
 ## 3. Esta semana (`/limpieza`)
 
+> Desde el 2026-12-15 el título, el resumen y los textos de las tarjetas son los de la sección 16.
+
 | Clave | Texto | Dónde | Nota |
 |---|---|---|---|
 | `limpieza.semana.titulo` | Martes 8 de diciembre | h1 | Fecha del martes en curso. |
@@ -101,7 +103,7 @@ Nota de vocabulario: la app de almacén llama «Administrador» al rol `admin` e
 | `limpieza.tarjeta.enviada` | Enviada hoy a las 10:42 | Tarjeta enviada | Si es de otro día: «Enviada el 1 de diciembre a las 17:10». |
 | `limpieza.tarjeta.aprobada` | Aprobada hoy a las 12:05 | Tarjeta aprobada | Mismo formato que enviada. |
 | `limpieza.tarjeta.semana_pasada` | Martes 1 de diciembre | Tarjeta de una semana anterior | Solo si la semana no es la actual. |
-| `limpieza.tarjeta.aria` | {coche}, {estado}, martes {fecha}, {n} de {m} hechos | Nombre accesible del enlace de la tarjeta | Ejemplo: «Coche 2, retrasada, martes 1 de diciembre, 1 de 5 hechos». Si es de esta semana, se omite la fecha. |
+| `limpieza.tarjeta.aria` | {coche} y, separadas por comas, las líneas que se ven en la tarjeta (sección 16) | Nombre accesible del enlace de la tarjeta | Ejemplo: «Coche 2, Retrasado, Martes 1 de diciembre, Seguir: 1 de 5». Una sin empezar, solo «Coche 4». |
 | `limpieza.distintivo.pendiente` | Pendiente | Distintivo | |
 | `limpieza.distintivo.enviada` | Enviada | Distintivo | Pastilla en tinta del rol administrador, sin token nuevo (DISENO §11.2; sección 13, nota 9). |
 | `limpieza.distintivo.aprobada` | Aprobada | Distintivo | |
@@ -120,6 +122,8 @@ Nota de vocabulario: la app de almacén llama «Administrador» al rol `admin` e
 ---
 
 ## 4. Ficha del coche (`/limpieza/ficha/:limpiezaId`)
+
+> Desde el 2026-12-15 esta tabla vale para la ficha en solo lectura, los fallos y los avisos. Los textos del paso a paso están en la sección 16.
 
 | Clave | Texto | Dónde | Nota |
 |---|---|---|---|
@@ -545,3 +549,30 @@ Lo escribe el agente `limpieza` en la fase 6 (2026-12-15). Diseño en DISENO §1
 | Notas | Tocaban: las limpiezas del mes, una por coche y martes. Son la suma de aprobadas, enviadas (por revisar), pendientes y rechazadas. / Retrasadas: las pendientes o rechazadas cuyo martes ya ha pasado. Ya están contadas en su estado. |
 | Tabla de «Detalle» | Coche, Martes, Estado, Retrasada (Sí / No), Limpió, Enviada el, Revisó, Revisada el, Comentario. Sin dato: «—» |
 | Pie de las hojas impresas | Verdnatura · Limpieza de coches |
+
+---
+
+## 16. Modo fácil y dos idiomas (2026-12-15)
+
+De la maqueta `docs/limpieza/maqueta-facil.html`. Los textos van en el código junto a su uso, `tx(idioma, "Hecho", "Done")`. En inglés: coche es «vehicle»; punto, «step»; limpieza, «cleaning»; jefe, «boss»; rechazada, «sent back». Los nombres de coches y puntos salen de `nombre_en` y, si está vacío, en español. Las líneas de ayuda por zona están en `src/limpieza/ilustraciones/catalogo.ts` y los errores, en `MENSAJES` y `MENSAJES_EN` de `modelo.ts`.
+
+| Dónde | Español | Inglés |
+|---|---|---|
+| Esta semana, título | ¿Cuál vas a limpiar? / ¡Todo limpio! / No te queda nada por hacer | Which one will you clean? / All clean! / Nothing left for you to do |
+| Esta semana, resumen | Te quedan {n} / Te queda 1 / No queda nada por hacer | {n} left / 1 left / Nothing left to do |
+| Tarjeta | Seguir: {n} de {m} / Limpio / Hay que corregir / Retrasado | Continue: {n} of {m} / Clean / Needs fixing / Late |
+| Paso, botones | Hecho / Hacer foto / Seguir / Hacer otra foto / Quitar la marca | Done / Take photo / Continue / Take another photo / Remove the tick |
+| Paso, estado | Ya está hecho / Foto de antes / Subiendo foto… / {a} de {b} (a la vista) / Paso {a} de {b} (lector de pantalla) | Already done / Old photo / Uploading photo… / {a} of {b} / Step {a} of {b} |
+| Paso, foto que no se puede guardar | Hacer otra foto / Quedarme con la foto de antes | Take another photo / Keep the old photo |
+| Barra | Atrás / Escuchar / Retrasado · Martes {fecha} (solo si es de otro martes) | Back / Listen / Late · Tuesday {fecha} |
+| Ficha sin red ni datos | No hay conexión y no se puede abrir el coche. Vuelve a probar cuando vuelva la red. / Volver a probar | No connection, so the vehicle cannot be opened. Try again when the network is back. / Try again |
+| Foto recién hecha | ¿Se ve bien? / Que salga entero y no esté borroso / Sí, vale | Does it look good? / All of it, and not blurry / Yes, good |
+| Repaso, completo | Ya está todo / Avisa al jefe de que has terminado | All finished / Tell the boss you have finished |
+| Repaso, falta algo | Falta algo / Faltan: {lista}. / Hacer lo que falta | Something is missing / Missing: {lista}. / Do what is missing |
+| Repaso, devuelta | El jefe la ha devuelto / Hay que corregir / Toca lo que tengas que repetir | The boss sent it back / Needs fixing / Tap what you need to do again |
+| Repaso, cada paso | Hecho / Foto de antes / Falta / Guardando… | Done / Old photo / Missing / Saving… |
+| Envío | He terminado / Enviando… | I have finished / Sending… |
+| Terminado | ¡Listo! / El jefe ya lo puede mirar / Después: {coche} / Ir al siguiente / Ver todos | Done! / The boss can check it now / Next: {coche} / Go to the next one / See all |
+| Distintivos | Pendiente, Enviada, Aprobada, Rechazada, Retrasada, Reasignada | Pending, Sent, Approved, Sent back, Late, Reassigned |
+
+Gestión (solo en español): «Nombre en inglés (opcional)», con la ayuda «Lo ve quien usa la app en inglés. Si lo dejas vacío, sale el nombre en español.»; «Dibujo» (o «Sin dibujo»); «Zona del dibujo (opcional)» (o «Sin zona»), con la ayuda «Parte del coche que se señala en este paso. Si su dibujo no la tiene, sale el coche entero.»

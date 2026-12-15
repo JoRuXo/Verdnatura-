@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { idiomaDeLaPantalla, tx } from "@/lib/idioma";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 type Props = { children: ReactNode };
@@ -18,16 +19,21 @@ class ErrorBoundary extends Component<Props, State> {
 
   render() {
     if (!this.state.hasError) return this.props.children;
+    const idioma = idiomaDeLaPantalla();
 
     return (
       <div className="mx-auto max-w-2xl py-10">
         <Card className="border-destructive/40">
           <CardHeader>
-            <CardTitle className="text-destructive">La pantalla no ha podido cargarse</CardTitle>
+            <CardTitle className="text-destructive">{tx(idioma, "La pantalla no ha podido cargarse", "This page could not load")}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              La web sigue funcionando, pero esta sección ha encontrado un dato inesperado o un fallo puntual.
+              {tx(
+                idioma,
+                "La web sigue funcionando, pero esta sección ha encontrado un dato inesperado o un fallo puntual.",
+                "The app still works, but something went wrong on this page. Tap “Reload”.",
+              )}
             </p>
             {this.state.message && (
               <pre className="overflow-auto rounded-md bg-muted p-3 text-xs text-muted-foreground">
@@ -35,8 +41,8 @@ class ErrorBoundary extends Component<Props, State> {
               </pre>
             )}
             <div className="flex flex-wrap gap-2">
-              <Button onClick={() => window.location.reload()}>Recargar</Button>
-              <Button variant="outline" onClick={() => (window.location.href = "/")}>Volver al inicio</Button>
+              <Button onClick={() => window.location.reload()}>{tx(idioma, "Recargar", "Reload")}</Button>
+              <Button variant="outline" onClick={() => (window.location.href = "/")}>{tx(idioma, "Volver al inicio", "Back to start")}</Button>
             </div>
           </CardContent>
         </Card>

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { tx, type Idioma } from "@/lib/idioma";
 
 // Contador de limpiezas por revisar (DISENO §5 y §11.3). Lo usa la barra de toda
 // la app, así que este archivo va en el trozo inicial: no importa nada más de
@@ -41,7 +42,7 @@ export function usePorRevisar(yo: string, activo: boolean) {
 export const textoContador = (n: number) => (n <= 0 ? "" : n > 9 ? "9+" : String(n));
 
 /** Nombre accesible con el número: «Limpieza, 3 por revisar» (sin contador, solo el nombre). */
-export const conPorRevisar = (nombre: string, n: number) => (n > 0 ? `${nombre}, ${n} por revisar` : nombre);
+export const conPorRevisar = (nombre: string, n: number, idioma: Idioma = "es") => (n > 0 ? `${nombre}, ${n} ${tx(idioma, "por revisar", "to review")}` : nombre);
 
 /** Pastilla del contador: la del rol de administrador de Usuarios (DISENO §11.3). Oculta a lectores: el número va en el nombre. */
 export const CLASE_CONTADOR =

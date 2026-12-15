@@ -36,8 +36,8 @@ export type Fotos = ReturnType<typeof useEstadoFotos>;
  * Tras «Reintentar», ese botón desaparece y la foto ocupa su sitio: si el foco estaba en
  * él, pasa a la foto (si no, se perdería). Con el foco en otro sitio no se toca.
  */
-export function useFocoEnFoto(estado: EstadoFoto | null) {
-  const boton = useRef<HTMLButtonElement>(null);
+export function useFocoEnFoto<T extends HTMLElement = HTMLButtonElement>(estado: EstadoFoto | null) {
+  const boton = useRef<T>(null);
   const antes = useRef(estado);
   useEffect(() => {
     const venia = antes.current;

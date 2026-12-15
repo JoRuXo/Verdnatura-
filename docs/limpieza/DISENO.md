@@ -154,6 +154,8 @@ limpieza:  [ Esta semana ][ Historial ]
 
 ## 2. Esta semana (`/limpieza`)
 
+> Desde el 2026-12-15 el aspecto y los textos de esta pantalla son los de la sección 14.1. De aquí siguen valiendo el orden, los grupos (2.1), las acciones (2.2) y los estados (2.3).
+
 **Objetivo:** que el empleado sepa en un vistazo qué coche le toca y entre en él con un toque. Para el jefe, además, cuánto falta y cuántos hay por revisar.
 
 **Al entrar:** se llama a `preparar_semana()` (respaldo del pg_cron) y después se leen las limpiezas. La llamada no bloquea la lista si las filas ya existen.
@@ -226,6 +228,8 @@ limpieza:  [ Esta semana ][ Historial ]
 ---
 
 ## 3. Ficha del coche (`/limpieza/ficha/:limpiezaId`)
+
+> Desde el 2026-12-15, si la limpieza se puede editar, la ficha es el paso a paso de la sección 14. La lista de 3.1 queda para la solo lectura (enviada, aprobada, de otra persona), con el dibujo del coche arriba y sin barra inferior. Siguen valiendo 3.4 y 3.5.
 
 **Objetivo:** completar todos los puntos de un coche con el mínimo de toques y enviarlo. Una sola acción principal: «Marcar como limpio».
 
@@ -1100,3 +1104,41 @@ Lo escribe el agente `limpieza` en la fase 6 (2026-12-15), a falta de un diseño
 | No ha cargado | «No se ha podido cargar la foto.» y «Reintentar» | Igual, con «Repetir foto» | Igual (4.3) |
 
 En una enviada o aprobada, la barra de progreso cuenta lo marcado aunque su foto ya no esté: se envió completa.
+
+---
+
+## 14. Modo fácil: paso a paso y dos idiomas (2026-12-15)
+
+Decisión de Alberto: está pensada para usarse sin experiencia previa y lee el paso en voz alta. Manda la maqueta `docs/limpieza/maqueta-facil.html`; aquí va lo que ella no dice.
+
+### 14.1 Esta semana
+- Arriba, `SelectorIdioma` (Español / English). Después, «¿Cuál vas a limpiar?» y «Te quedan N». Sin fecha ni barra de progreso.
+- Tarjeta (toda es un enlace, mínimo 104 px): dibujo, nombre y, si toca, «Hay que corregir» con el comentario, «Retrasado» con su martes, «Seguir: 3 de 8» (pasos hechos) o «Limpio» en verde.
+- El nombre accesible de la tarjeta lleva las mismas palabras que se ven: «Coche 3, Hay que corregir», «Coche 1, Limpio» (`lineasTarjeta` da los dos).
+- «Te quedan N» cuenta solo las que puede hacer quien mira. Una devuelta a otra persona sale en la lista, pero no cuenta.
+
+### 14.2 Un paso
+- Atrás, nombre del coche, «Escuchar» (solo si el navegador sabe hablar), una raya por paso con «3 de 8» escrito al lado, nombre del punto, línea de ayuda de su zona, dibujo señalando la zona y un botón grande: «Hecho» o «Hacer foto».
+- La raya del paso que se ve es más alta y del color del texto (17:1 sobre el fondo, en claro y en oscuro). Con el lima daba 2,1:1 en claro.
+- Si la limpieza es de otro martes, bajo el nombre del coche sale «Retrasado · Martes 8 de diciembre», en los pasos y en el repaso: el mismo coche puede estar dos veces.
+- La foto empieza a subir al hacerla. «¿Se ve bien?» la enseña desde el móvil, y «Sí, vale» sigue sin esperar. Si no se puede guardar (formato, tamaño o 3 intentos), no hay «Sí, vale»: queda «Hacer otra foto» y, si había otra guardada, «Quedarme con la foto de antes», que la enseña y deja seguir.
+- Un paso ya hecho dice «Ya está hecho», con «Seguir» y «Hacer otra foto» o «Quitar la marca».
+- Después de cada paso se va al siguiente **sin hacer**; si detrás no queda ninguno, al repaso.
+- «Atrás»: al paso anterior; desde el primero, a la lista (o al historial). Un paso abierto desde el repaso vuelve al repaso. Si se entró directamente en el repaso, sale.
+- Al cambiar de pantalla, los botones, también «Atrás», no hacen caso durante medio segundo (`GUARDA_PASO`): un doble toque marcaría el paso siguiente o saldría de la ficha.
+- «Escuchar» mientras habla: calla, espera un instante y empieza otra vez. En algún Android, hablar justo después de callar lo deja mudo.
+- Sin red y sin nada en memoria, dice que no hay conexión, con «Volver a probar». No dice que la limpieza no existe.
+- El botón atrás del teléfono sale de la ficha. No se pierde nada: al volver se entra en el primer paso que falta.
+
+### 14.3 Repaso
+- Todos los pasos con su estado, cada uno pulsable (mínimo 64 px), y el botón fijo abajo. Si la han devuelto, el comentario del jefe va lo primero.
+- Si falta algo, el botón es «Hacer lo que falta» y lleva al primero que falta: no se enseña un botón apagado. «He terminado» solo sale con todo hecho, y se apaga (con su motivo encima) sin red o mientras se guarda.
+- Una foto nueva que no se ha podido subir cuenta como que falta, aunque siga guardada la anterior: si no, se enviaría la vieja. Si ya no se puede reintentar, sigue faltando aunque se salga de la ficha, hasta repetirla o elegir «Quedarme con la foto de antes».
+- En una devuelta, una foto guardada antes de la devolución sale como «Foto de antes», sin el verde de «Hecho» (`fotoDeAntes`: `updated_at` del resultado anterior a `revisado_en`). Vale para enviar: el jefe puede haber pedido corregir otra cosa. Cubre también que el móvil recargue la página al abrir la cámara.
+
+### 14.4 Terminado
+- Pantalla verde «¡Listo!», con los mismos colores en claro y en oscuro. Sustituye al aviso «enviado al jefe». Dice qué coche va después («Después: Coche 2») y, si es de otro martes, «Retrasado · Martes 8 de diciembre». Si el terminado era de otro martes, también su fecha. «Ir al siguiente» abre el siguiente coche por hacer; si no queda ninguno, «Ver todos».
+
+### 14.5 Tamaños y color
+- Botón principal 72 px, segundo 54 px, redondos 52 px (`pantallas/clasesPaso.ts`). Título 26 px, ayuda 17 px.
+- Los dibujos llevan siempre fondo claro: los vehículos son oscuros y en modo oscuro no se verían.

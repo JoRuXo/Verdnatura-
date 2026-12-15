@@ -10,6 +10,7 @@ import { LimpiezaNoDisponible, PantallaEntrada } from "@/auth/PantallaEntrada";
 import { veAlmacen, veLimpieza } from "@/auth/acceso";
 import { tablasTiempoReal, useTiempoReal } from "@/lib/tiempoReal";
 import { FUNCIONES } from "@/funciones";
+import { idiomaDeLaPantalla, tx } from "@/lib/idioma";
 import ErrorBoundary from "./components/ErrorBoundary";
 import Nave from "./pages/Nave.tsx";
 import Articulos from "./pages/Articulos.tsx";
@@ -32,7 +33,7 @@ function TiempoReal({ tablas }: { tablas: string[] }) {
 const Cargando = () => (
   <div className="flex min-h-dvh items-center justify-center bg-background" role="status">
     <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" aria-hidden="true" />
-    <span className="sr-only">Cargando…</span>
+    <span className="sr-only">{tx(idiomaDeLaPantalla(), "Cargando…", "Loading…")}</span>
   </div>
 );
 

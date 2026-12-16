@@ -16,7 +16,7 @@ export const ROLES: Record<Rol, { nombre: string; texto: string }> = {
 };
 
 /** Fila de `perfiles` → usuario de la app. El rol se conserva tal cual (también «limpieza»). */
-export const aUsuario = (f: { id: string; nombre: string; email: string; rol: string; activo: boolean; creado: string }): Usuario => ({
+export const aUsuario = (f: { id: string; nombre: string; email: string; rol: string; activo: boolean; propietario: boolean; creado: string }): Usuario => ({
   ...f,
   rol: aRol(f.rol),
 });
@@ -27,12 +27,15 @@ export function useUsuarios() {
   return useQuery({
     queryKey: CLAVE_USUARIOS,
     queryFn: async (): Promise<Usuario[]> => {
-      const { data, error } = await supabase.from("perfiles").select("id, nombre, email, rol, activo, creado").order("nombre");
+      const { data, error } = await supabase.from("perfiles").select("id, nombre, email, rol, activo, propietario, creado").order("nombre");
       if (error) throw error;
       return data.map(aUsuario);
     },
   });
 }
+
+/** La cuenta del creador: solo la cambia esa persona. Lo impiden la base de datos y la función «usuarios»; aquí solo se refleja. */
+export const estaProtegida = (u: { id: string; propietario: boolean }, yo: string) => u.propietario && u.id !== yo;
 
 const FALLO_GENERAL = "No se ha podido hacer el cambio. Vuelve a probar en un momento.";
 
@@ -67,6 +70,8 @@ export async function editarPerfil(id: string, cambios: { nombre: string; rol: R
     .from("perfiles")
     .update({ nombre: cambios.nombre.trim().replace(/\s+/g, " "), rol: cambios.rol })
     .eq("id", id);
+  // Código del trigger proteger_propietario (p. ej. con la lista abierta desde antes de marcarla)
+  if (error?.hint === "propietario") throw new Error("La cuenta del creador está protegida: solo esa persona puede cambiarla.");
   if (error) throw new Error(/administrador/i.test(error.message) ? "Tiene que quedar al menos un administrador." : FALLO_GENERAL);
 }
 

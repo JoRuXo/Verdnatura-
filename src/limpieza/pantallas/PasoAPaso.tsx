@@ -39,6 +39,8 @@ export type PropsPasoAPaso = {
   enviando: boolean;
   errorEnvio: string | null;
   fotos: Fotos;
+  /** La cuenta del creador, que revisa también las suyas: no tiene que avisar a nadie. */
+  propietario: boolean;
   h1: React.RefObject<HTMLHeadingElement>;
   /** A dónde lleva «Atrás» desde la primera pantalla. */
   salida: { a: string; destino: string; state: unknown };

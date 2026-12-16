@@ -101,7 +101,7 @@ vi.mock("@/integrations/supabase/client", () => {
   };
 });
 vi.mock("@/auth/sesion", () => ({
-  usePerfil: () => ({ id: "p-jefe", nombre: "Persona de prueba", email: "prueba@example.com", rol: bd.rol as Rol, activo: true }),
+  usePerfil: () => ({ id: "p-jefe", nombre: "Persona de prueba", email: "prueba@example.com", rol: bd.rol as Rol, activo: true, propietario: false }),
 }));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));

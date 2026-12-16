@@ -23,9 +23,9 @@ const esDetalle = (ruta: string) => /^\/limpieza\/(ficha|revisar)\/[^/]+\/?$/.te
 export function Subnavegacion() {
   const { pathname } = useLocation();
   const idioma = useIdioma();
-  const { id, rol } = usePerfil();
-  const admin = rol === "admin";
-  const porRevisar = usePorRevisar(id, admin);
+  const yo = usePerfil();
+  const admin = yo.rol === "admin";
+  const porRevisar = usePorRevisar(yo, admin);
   const entradas = ENTRADAS.filter((e) => admin || !e.soloAdmin);
 
   if (esDetalle(pathname)) return null;

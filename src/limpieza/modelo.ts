@@ -2,6 +2,7 @@ import { ArrowRightLeft, CircleCheck, CircleDashed, CircleX, ClockAlert, Send, U
 import type { Tables } from "@/integrations/supabase/types";
 import { nombreEn, tx, type Idioma } from "@/lib/idioma";
 import { aIlustracion, aZona, type Ilustracion, type Zona } from "./ilustraciones/catalogo";
+import type { Quien } from "./contador";
 
 // Limpieza de coches eléctricos: filas, estados y reglas puras (docs/limpieza/FICHA.md).
 // Las reglas de verdad las garantiza la base de datos (trigger limpieza_reglas y
@@ -444,8 +445,14 @@ const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno
 /** Fotos que tiene una limpieza: puntos hechos con su foto. */
 export const fotosDe = (l: { resultados: Resultado[] }) => l.resultados.filter((r) => r.hecho && !!r.rutaFoto?.trim()).length;
 
-/** La limpió quien mira: no la puede aprobar ni rechazar (lo impide el trigger; aquí solo se refleja). */
+/** La limpió quien mira. */
 export const esPropia = (l: { limpiadoPor: string | null }, yo: string) => !!l.limpiadoPor && l.limpiadoPor === yo;
+
+/**
+ * La limpió quien mira y la tiene que revisar otro administrador. La cuenta del creador
+ * (`propietario`) sí revisa las suyas. Lo decide el trigger; aquí solo se refleja.
+ */
+export const laRevisaOtro = (l: { limpiadoPor: string | null }, yo: Quien) => !yo.propietario && esPropia(l, yo.id);
 
 const instante = (iso: string | null) => (iso ? Date.parse(iso) : 0);
 // La más antigua primero: por martes y, dentro del mismo martes, por la hora de envío
@@ -453,12 +460,13 @@ const porEnvio = (a: Limpieza, b: Limpieza) => a.semana.localeCompare(b.semana) 
 
 /**
  * Cola de revisión (DISENO §4.1): las enviadas, de la más antigua a la más reciente.
- * Las que limpió quien mira van aparte («Las tuyas»), al final. `enEspera`: las que se
- * acaban de aprobar y aún se pueden deshacer (D3); ya no salen en la cola.
+ * Las que limpió quien mira van aparte («Las tuyas»), al final, salvo en la cuenta del
+ * creador, que también las revisa: en su sitio. `enEspera`: las que se acaban de aprobar
+ * y aún se pueden deshacer (D3); ya no salen en la cola.
  */
-export function colaRevision(limpiezas: Limpieza[], yo: string, enEspera: ReadonlySet<string> = new Set()) {
+export function colaRevision(limpiezas: Limpieza[], yo: Quien, enEspera: ReadonlySet<string> = new Set()) {
   const enviadas = limpiezas.filter((l) => l.estado === "enviada" && !enEspera.has(l.id)).sort(porEnvio);
-  return { porRevisar: enviadas.filter((l) => !esPropia(l, yo)), tuyas: enviadas.filter((l) => esPropia(l, yo)) };
+  return { porRevisar: enviadas.filter((l) => !laRevisaOtro(l, yo)), tuyas: enviadas.filter((l) => laRevisaOtro(l, yo)) };
 }
 
 /** Posición en la cola para «1 de 3» (null si no está: una de «Las tuyas» o ya revisada). */
@@ -535,19 +543,20 @@ export type BloqueoRevision = "revisada" | "en-espera" | "propia" | "sin-conexio
 
 /**
  * Si se puede aprobar o rechazar y, si no, por qué (texto siempre visible encima de los
- * botones). La base de datos lo vuelve a comprobar todo (trigger limpieza_reglas).
+ * botones). Si se puede y la limpió quien mira (solo la cuenta del creador), el texto lo
+ * avisa sin bloquear. La base de datos lo vuelve a comprobar todo (trigger limpieza_reglas).
  */
 export function estadoRevision(o: {
   l: { estado: EstadoLimpieza; limpiadoPor: string | null };
-  yo: string;
+  yo: Quien;
   enLinea: boolean;
   enEspera: boolean;
 }): { puede: boolean; bloqueo: BloqueoRevision | null; texto: string } {
   if (o.enEspera) return { puede: false, bloqueo: "en-espera", texto: "Aprobada. Se guarda en unos segundos." };
   if (o.l.estado !== "enviada") return { puede: false, bloqueo: "revisada", texto: "Esta limpieza ya no está por revisar." };
-  if (esPropia(o.l, o.yo)) return { puede: false, bloqueo: "propia", texto: "La limpiaste tú. La tiene que revisar otro administrador." };
+  if (laRevisaOtro(o.l, o.yo)) return { puede: false, bloqueo: "propia", texto: "La limpiaste tú. La tiene que revisar otro administrador." };
   if (!o.enLinea) return { puede: false, bloqueo: "sin-conexion", texto: "Sin conexión. Podrás revisarla cuando vuelva la red." };
-  return { puede: true, bloqueo: null, texto: "" };
+  return { puede: true, bloqueo: null, texto: esPropia(o.l, o.yo.id) ? "La limpiaste tú. Al revisarla, el historial dirá que la limpió y la revisó la misma persona." : "" };
 }
 
 /** El comentario de un rechazo vale si tiene algo más que espacios (la base de datos hace `btrim`). */
@@ -616,6 +625,14 @@ export function resumenHistorial(l: { estado: EstadoLimpieza; comentario: string
     reasignada: ordenados.some((e) => e.accion === "reasignada"),
   };
 }
+
+/**
+ * La limpió y la revisó la misma persona (solo puede la cuenta del creador). Por id y no por
+ * nombre: dos personas pueden llamarse igual. Solo aprobada o rechazada: al volver a enviarla
+ * deja de tener revisor.
+ */
+export const mismaPersona = (l: { estado: EstadoLimpieza; limpiadoPor: string | null; revisadoPor: string | null }) =>
+  (l.estado === "aprobada" || l.estado === "rechazada") && !!l.limpiadoPor && l.limpiadoPor === l.revisadoPor;
 
 /** Distintivos de la fila del historial: los de su estado y, si se reasignó, «Reasignada». */
 export const distintivosHistorial = (l: { estado: EstadoLimpieza; semana: string }, reasignada: boolean, ahora: Date = new Date()): Distintivo[] => [

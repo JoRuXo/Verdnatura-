@@ -94,7 +94,7 @@ vi.mock("@/integrations/supabase/client", () => {
   };
 });
 vi.mock("@/auth/sesion", () => ({
-  usePerfil: () => ({ id: bd.yo, nombre: "Persona de prueba", email: "prueba@example.com", rol: bd.rol as Rol, activo: true }),
+  usePerfil: () => ({ id: bd.yo, nombre: "Persona de prueba", email: "prueba@example.com", rol: bd.rol as Rol, activo: true, propietario: false }),
 }));
 vi.mock("@/components/BarraSuperior", () => ({ BarraSuperior: () => <header>Barra</header> }));
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() }));
@@ -287,6 +287,44 @@ describe("historial de Limpieza", () => {
     // Por defecto, solo el mes en curso
     expect(screen.getByRole("combobox", { name: "Mes" })).toHaveTextContent(/\d{4}$/);
     expect(screen.getAllByRole("link", { name: /^Ver la limpieza de Coche 1/ })).toHaveLength(1);
+    // A todas las revisó otra persona
+    expect(screen.queryByText("La limpió y la revisó la misma persona")).not.toBeInTheDocument();
+  });
+
+  it.each(["admin", "limpieza"] as const)("si la limpió y la revisó la misma persona, lo dice sin quitar nombres ni fechas (%s, en los dos idiomas)", async (rol) => {
+    bd.rol = rol;
+    bd.yo = rol === "admin" ? "p-jefe" : "p-empleado";
+    const creador = { autor: "Creador de prueba" };
+    bd.tablas.limpiezas = [
+      limpieza(1, { estado: "aprobada", limpiado_por: "p-creador", limpiado_en: hace(3), revisado_por: "p-creador", revisado_en: hace(2) }),
+      limpieza(2, { estado: "rechazada", limpiado_por: "p-creador", limpiado_en: hace(3), revisado_por: "p-creador", revisado_en: hace(2), comentario: "Repasar" }),
+      // Rechazada por la misma persona y vuelta a enviar: la base de datos le quita el revisor
+      limpieza(3, { estado: "enviada", limpiado_por: "p-creador", limpiado_en: hace(1) }),
+      // Mismo nombre, pero otra persona: no lo dice
+      limpieza(6, { coches: coche(6, false), estado: "aprobada", limpiado_por: "p-tocayo", limpiado_en: hace(3), revisado_por: "p-creador", revisado_en: hace(2) }),
+    ];
+    bd.tablas.limpieza_eventos = [
+      ...[1, 6].flatMap((n) => [evento(n, "enviada", hace(3), creador), evento(n, "aprobada", hace(2), creador)]),
+      evento(2, "enviada", hace(3), creador),
+      evento(2, "rechazada", hace(2), { ...creador, comentario: "Repasar" }),
+      evento(3, "enviada", hace(3), creador),
+      evento(3, "rechazada", hace(2), { ...creador, comentario: "Repasar" }),
+      evento(3, "enviada", hace(1), creador),
+    ];
+    abrir("/limpieza/historial");
+    await screen.findByRole("link", { name: /^Ver la limpieza de Coche 1/ });
+    const texto = "La limpió y la revisó la misma persona";
+    for (const suya of ["Coche 1", "Coche 2"]) {
+      expect(within(fila(suya)).getByText(texto)).toBeVisible();
+      expect(fila(suya)).toHaveTextContent(/Limpió: Creador de prueba · hoy, \d\d:\d\d/);
+      expect(fila(suya)).toHaveTextContent(/Revisó: Creador de prueba · hoy, \d\d:\d\d/);
+    }
+    for (const otra of ["Coche 3", "Coche 6"]) expect(fila(otra)).not.toHaveTextContent(texto);
+    expect(fila("Coche 3")).toHaveTextContent("Sin revisar");
+
+    act(() => cambiarIdioma("en"));
+    expect(screen.getAllByText("Cleaned and reviewed by the same person")).toHaveLength(2);
+    expect(screen.queryByText(texto)).not.toBeInTheDocument();
   });
 
   it("en inglés: textos, meses y estados; el coche sin nombre en inglés sale con el español", async () => {

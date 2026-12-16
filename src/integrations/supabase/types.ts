@@ -231,6 +231,7 @@ export type Database = {
           email: string
           id: string
           nombre: string
+          propietario: boolean
           rol: string
         }
         Insert: {
@@ -239,6 +240,7 @@ export type Database = {
           email?: string
           id: string
           nombre: string
+          propietario?: boolean
           rol?: string
         }
         Update: {
@@ -247,6 +249,7 @@ export type Database = {
           email?: string
           id?: string
           nombre?: string
+          propietario?: boolean
           rol?: string
         }
         Relationships: []

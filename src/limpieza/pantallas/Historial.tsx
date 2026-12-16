@@ -18,6 +18,7 @@ import {
   hayFiltros,
   leerFiltros,
   lineaEvento,
+  mismaPersona,
   mesesHistorial,
   nombreMes,
   resumenHistorial,
@@ -70,6 +71,9 @@ function FilaHistorial({ l, eventos, ahora, busqueda }: { l: Limpieza; eventos: 
           <p className="text-sm text-muted-foreground">
             {tx(idioma, "Revisó", "Reviewed by")}: {lineaEvento(r.reviso, ahora, idioma)}
           </p>
+        )}
+        {mismaPersona(l) && (
+          <p className="text-sm font-medium">{tx(idioma, "La limpió y la revisó la misma persona", "Cleaned and reviewed by the same person")}</p>
         )}
         {r.sinRevisar && <p className="text-sm text-muted-foreground">{tx(idioma, "Sin revisar", "Not reviewed yet")}</p>}
         {r.comentario && <p className="break-words text-sm text-peligro-texto">«{r.comentario}»</p>}

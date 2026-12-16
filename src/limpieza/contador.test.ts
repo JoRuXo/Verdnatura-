@@ -21,9 +21,12 @@ vi.mock("@/integrations/supabase/client", () => ({
 
 import { clavePorRevisar, conPorRevisar, contarPorRevisar, noContar, textoContador, volverAContar } from "./contador";
 
+const JEFE = { id: "p-jefe", propietario: false };
+const CREADOR = { id: "p-creador", propietario: true };
+
 describe("contador de pendientes de revisar", () => {
   it("cuenta sin traer filas las enviadas que no limpió quien mira (D4)", async () => {
-    expect(await contarPorRevisar("p-jefe")).toBe(3);
+    expect(await contarPorRevisar(JEFE)).toBe(3);
     expect(llamadas).toEqual([
       {
         tabla: "limpiezas",
@@ -36,19 +39,31 @@ describe("contador de pendientes de revisar", () => {
     ]);
   });
 
+  it("la cuenta del creador cuenta todas las enviadas, también las suyas", async () => {
+    expect(await contarPorRevisar(CREADOR)).toBe(3);
+    expect(llamadas.at(-1)!.pasos).toEqual([
+      ["select", "id", { count: "exact", head: true }],
+      ["eq", "estado", "enviada"],
+    ]);
+  });
+
   it("las aprobadas que aún se pueden deshacer no se vuelven a contar", async () => {
     noContar("id-1");
     noContar("id-2");
-    await contarPorRevisar("p-jefe");
+    await contarPorRevisar(JEFE);
     expect(llamadas.at(-1)!.pasos).toContainEqual(["not", "id", "in", "(id-1,id-2)"]);
     volverAContar("id-1");
     volverAContar("id-2");
-    await contarPorRevisar("p-jefe");
+    await contarPorRevisar(JEFE);
     expect(llamadas.at(-1)!.pasos.some(([paso]) => paso === "not")).toBe(false);
   });
 
   it("su clave cuelga de «limpieza»: el tiempo real la vuelve a contar al cambiar limpiezas", () => {
-    expect(clavePorRevisar("p-jefe")[0]).toBe("limpieza");
+    expect(clavePorRevisar(JEFE)[0]).toBe("limpieza");
+  });
+
+  it("la misma cuenta con y sin la marca de creador no comparte recuento", () => {
+    expect(clavePorRevisar({ ...JEFE, propietario: true })).not.toEqual(clavePorRevisar(JEFE));
   });
 
   it("hasta 9 y «9+» desde 10; con 0 no se pinta", () => {

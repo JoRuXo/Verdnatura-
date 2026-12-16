@@ -2,7 +2,7 @@ import { Check, ChevronRight, Circle, CircleCheck, CircleX, History, Loader2 } f
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { nombreEn, tx, useIdioma } from "@/lib/idioma";
-import { fotoBorrada, mensaje, textoFalta, type Punto, type Resultado } from "../modelo";
+import { fotoBorrada, mensaje, mismaPersona, textoFalta, type Punto, type Resultado } from "../modelo";
 import { DibujoCoche } from "../ilustraciones/DibujoCoche";
 import { Banda, FalloPunto } from "./comunes";
 import { GRANDE, TITULO } from "./clasesPaso";
@@ -24,17 +24,21 @@ type Props = PropsPasoAPaso & {
  * Última pantalla del paso a paso (DISENO §14.3): todos los pasos con su estado, cada uno
  * pulsable, y «He terminado». Arriba, lo que dice el jefe si la ha devuelto.
  */
-export function Repaso({ l, puntos, ops, envio, enviando, errorEnvio, h1, hecho, deAntes, porPunto, barra, onAbrir, onReintentar, onEnviar }: Props) {
+export function Repaso({ l, puntos, ops, envio, enviando, errorEnvio, propietario, h1, hecho, deAntes, porPunto, barra, onAbrir, onReintentar, onEnviar }: Props) {
   const idioma = useIdioma();
   const { pie, claseMain, estiloMain, clasePie } = usePieFijo(true);
   const faltan = puntos.filter((p) => !hecho(p));
   const devuelta = l.estado === "rechazada";
 
   let titulo = tx(idioma, "Ya está todo", "All finished");
-  let texto = tx(idioma, "Avisa al jefe de que has terminado", "Tell the boss you have finished");
+  let texto = propietario
+    ? tx(idioma, "Termina y ya la podrás revisar", "Finish, and then you can review it")
+    : tx(idioma, "Avisa al jefe de que has terminado", "Tell the boss you have finished");
   if (!puntos.length) {
-    titulo = tx(idioma, "Avisa al jefe", "Tell the boss");
-    texto = mensaje("sin_puntos", idioma);
+    titulo = propietario ? tx(idioma, "Faltan los puntos", "No cleaning steps") : tx(idioma, "Avisa al jefe", "Tell the boss");
+    texto = propietario
+      ? tx(idioma, "Este coche no tiene puntos de limpieza activos. Añádelos en Gestión.", "This vehicle has no active cleaning steps. Add them in Gestión.")
+      : mensaje("sin_puntos", idioma);
   } else if (faltan.length) {
     titulo = tx(idioma, "Falta algo", "Something is missing");
     texto = textoFalta(faltan, idioma);
@@ -51,7 +55,7 @@ export function Repaso({ l, puntos, ops, envio, enviando, errorEnvio, h1, hecho,
         {barra}
         {devuelta && (
           <Banda tono="peligro" icono={CircleX} nota>
-            <p className="text-base">{tx(idioma, "El jefe la ha devuelto", "The boss sent it back")}</p>
+            <p className="text-base">{mismaPersona(l) ? tx(idioma, "La devolviste tú", "You sent it back") : tx(idioma, "El jefe la ha devuelto", "The boss sent it back")}</p>
             {l.comentario.trim() && <p className="break-words text-lg font-semibold">«{l.comentario}»</p>}
           </Banda>
         )}

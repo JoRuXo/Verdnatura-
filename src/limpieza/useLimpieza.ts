@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { antesDeSalir } from "@/auth/antesDeSalir";
 import { firmarFotosLimpieza, olvidarFotosFirmadas, subirFotoLimpieza } from "./fotos";
-import { clavePorRevisar, noContar, volverAContar } from "./contador";
+import { clavePorRevisar, noContar, volverAContar, type Quien } from "./contador";
 import { avisoArriba, BOTON_AVISO, DURACION_FALLO_MS } from "./avisos";
 import {
   aEstado,
@@ -19,6 +19,7 @@ import {
   puntosDe,
   quedaPorReintentar,
   reasignarCambioLaLimpieza,
+  esPropia,
   esSuya,
   sePuedeEditar,
   sePuedeReasignar,
@@ -281,11 +282,12 @@ function cancelarAprobaciones() {
 }
 
 /** Aprobar (con deshacer) y rechazar (con comentario), con los avisos de cada caso (TEXTOS §5 y D3). */
-export function useRevisar(yo: string) {
+export function useRevisar({ id: yo, propietario }: Quien) {
   const queryClient = useQueryClient();
   return useMemo(() => {
+    const clave = clavePorRevisar({ id: yo, propietario });
     const releer = () => queryClient.invalidateQueries({ queryKey: CLAVE_LIMPIEZA });
-    const recontar = () => void queryClient.invalidateQueries({ queryKey: clavePorRevisar(yo) });
+    const recontar = () => void queryClient.invalidateQueries({ queryKey: clave });
 
     const deshacer = (l: Limpieza, alDeshacer?: () => void) => {
       const espera = enEspera.get(l.id);
@@ -343,7 +345,7 @@ export function useRevisar(yo: string) {
       enEspera.set(l.id, { temporizador: setTimeout(() => void escribir(l), ESPERA_APROBAR.ms), aviso, escribir: () => escribir(l) });
       avisarEspera();
       noContar(l.id);
-      queryClient.setQueryData<number>(clavePorRevisar(yo), (n) => (n ? n - 1 : n));
+      queryClient.setQueryData<number>(clave, (n) => (n ? n - 1 : n));
       recontar();
     };
 
@@ -356,14 +358,14 @@ export function useRevisar(yo: string) {
         if (codigo === "ya_revisada" || codigo === "reenviada") void releer();
         throw new ErrorLimpieza(codigo);
       }
-      toast.success(`${l.coche.nombre} devuelto al empleado de limpieza`, avisoArriba());
+      toast.success(esPropia(l, yo) ? `${l.coche.nombre} devuelto. Lo puedes corregir en Esta semana.` : `${l.coche.nombre} devuelto al empleado de limpieza`, avisoArriba());
       // Sale de la cola sin esperar a la relectura: el diálogo no se queda abierto por una red lenta
       queryClient.setQueryData<Limpieza[]>(claveCola, (cola) => cola?.filter((x) => x.id !== l.id));
       void releer();
     };
 
     return { aprobar, deshacer, rechazar };
-  }, [queryClient, yo]);
+  }, [queryClient, yo, propietario]);
 }
 
 // ---------------------------------------------------------------------------

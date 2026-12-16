@@ -16,6 +16,7 @@ import {
   comentarioValido,
   contenidoRevision,
   distintivosDe,
+  esPropia,
   estadoRevision,
   fechaLarga,
   MENSAJES,
@@ -169,9 +170,11 @@ function Visor({ lista, indice, onIndice, onCerrar, origen, titulo, l, fotos }: 
 // Rechazo con comentario (TEXTOS §5.3)
 // ---------------------------------------------------------------------------
 
-function DialogoRechazo({ abierto, coche, comentario, onComentario, error, guardando, onRechazar, onCerrar, origen }: {
+function DialogoRechazo({ abierto, coche, propia, comentario, onComentario, error, guardando, onRechazar, onCerrar, origen }: {
   abierto: boolean;
   coche: string;
+  /** La limpió quien la rechaza (solo la cuenta del creador): la corrige esa misma persona. */
+  propia: boolean;
   comentario: string;
   onComentario: (texto: string) => void;
   error: string | null;
@@ -195,7 +198,11 @@ function DialogoRechazo({ abierto, coche, comentario, onComentario, error, guard
       >
         <DialogHeader>
           <DialogTitle>Rechazar la limpieza de {coche}</DialogTitle>
-          <DialogDescription>El empleado verá este comentario y podrá corregir la limpieza y volver a enviarla.</DialogDescription>
+          <DialogDescription>
+            {propia
+              ? "Verás este comentario al abrir el coche, y podrás corregir la limpieza y volver a enviarla."
+              : "El empleado verá este comentario y podrá corregir la limpieza y volver a enviarla."}
+          </DialogDescription>
         </DialogHeader>
         <form
           onSubmit={(e) => {
@@ -267,7 +274,7 @@ function Revision({ limpiezaId }: { limpiezaId: string }) {
   const cola = useCola();
   const espera = useAprobacionesEnEspera();
   const enLinea = useEnLinea();
-  const { aprobar, rechazar } = useRevisar(yo.id);
+  const { aprobar, rechazar } = useRevisar(yo);
   const navigate = useNavigate();
   const location = useLocation();
   const h1 = useRef<HTMLHeadingElement>(null);
@@ -294,9 +301,9 @@ function Revision({ limpiezaId }: { limpiezaId: string }) {
 
   const datos = revision.data;
   const l = datos?.limpieza;
-  const enviadasEnCola = cola.data ? colaRevision(cola.data, yo.id, espera).porRevisar : [];
+  const enviadasEnCola = cola.data ? colaRevision(cola.data, yo, espera).porRevisar : [];
   const posicion = posicionEnCola(enviadasEnCola, limpiezaId);
-  const estado = l ? estadoRevision({ l, yo: yo.id, enLinea, enEspera: espera.has(limpiezaId) }) : null;
+  const estado = l ? estadoRevision({ l, yo, enLinea, enEspera: espera.has(limpiezaId) }) : null;
   const conPie = !!estado && estado.bloqueo !== "revisada";
   const { pie, claseMain, estiloMain, clasePie } = usePieFijo(conPie);
 
@@ -468,6 +475,7 @@ function Revision({ limpiezaId }: { limpiezaId: string }) {
         <DialogoRechazo
           abierto={rechazando}
           coche={l.coche.nombre}
+          propia={esPropia(l, yo.id)}
           comentario={comentario}
           onComentario={setComentario}
           error={errorRechazo}

@@ -6,8 +6,14 @@ import { tx, type Idioma } from "@/lib/idioma";
 // la app, así que este archivo va en el trozo inicial: no importa nada más de
 // Limpieza (ni modelo.ts ni las pantallas), solo una consulta pequeña.
 
-/** Empieza por "limpieza": el tiempo real (RELEER de limpiezas) lo vuelve a contar solo. */
-export const clavePorRevisar = (yo: string) => ["limpieza", "por-revisar", yo] as const;
+/** Quien mira. La cuenta del creador (`propietario`) también puede revisar lo que limpió ella. */
+export type Quien = { id: string; propietario: boolean };
+
+/**
+ * Empieza por "limpieza": el tiempo real (RELEER de limpiezas) lo vuelve a contar solo.
+ * Lleva `propietario`: con él se cuentan otras limpiezas, y los dos recuentos no se mezclan.
+ */
+export const clavePorRevisar = (yo: Quien) => ["limpieza", "por-revisar", yo.id, yo.propietario] as const;
 
 // Aprobadas que aún no se han escrito (D3: se pueden deshacer). En la base de datos siguen
 // enviadas: si el contador se vuelve a leer en ese rato, no se cuentan.
@@ -17,10 +23,12 @@ export const volverAContar = (id: string) => void sinContar.delete(id);
 
 /**
  * Cuántas limpiezas puede revisar esta persona (D4): las enviadas que no limpió
- * ella. Solo cuenta (`head`): no trae ninguna fila.
+ * ella; la cuenta del creador, todas las enviadas. Las mismas que `porRevisar` en
+ * `colaRevision` (modelo.ts). Solo cuenta (`head`): no trae ninguna fila.
  */
-export async function contarPorRevisar(yo: string): Promise<number> {
-  let consulta = supabase.from("limpiezas").select("id", { count: "exact", head: true }).eq("estado", "enviada").neq("limpiado_por", yo);
+export async function contarPorRevisar(yo: Quien): Promise<number> {
+  let consulta = supabase.from("limpiezas").select("id", { count: "exact", head: true }).eq("estado", "enviada");
+  if (!yo.propietario) consulta = consulta.neq("limpiado_por", yo.id);
   if (sinContar.size) consulta = consulta.not("id", "in", `(${[...sinContar].join(",")})`);
   const { count, error } = await consulta;
   if (error) throw error;
@@ -28,7 +36,7 @@ export async function contarPorRevisar(yo: string): Promise<number> {
 }
 
 /** `activo`: solo el administrador con Limpieza encendida; para los demás no se pregunta nada. */
-export function usePorRevisar(yo: string, activo: boolean) {
+export function usePorRevisar(yo: Quien, activo: boolean) {
   const consulta = useQuery({
     queryKey: clavePorRevisar(yo),
     queryFn: () => contarPorRevisar(yo),

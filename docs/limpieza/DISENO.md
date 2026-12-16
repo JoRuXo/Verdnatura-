@@ -346,8 +346,8 @@ Como todo se guarda al momento, «sin guardar» significa: un guardado o una fot
 +-----------------------------------------------+
 ```
 
-- Filas de coche de 11.4, como en Esta semana. En la cola todas son enviadas, así que no llevan distintivo de estado ni «Retrasada» (FICHA §4 y 11.2): el orden y la fecha del martes ya dicen cuál es la más antigua. Solo las del grupo «Las tuyas» llevan el distintivo «Tuya».
-- Las limpiezas que limpió el propio jefe van en un grupo aparte al final para no cortar el ritmo; se pueden abrir, pero con los botones desactivados (4.2).
+- Filas de coche de 11.4, como en Esta semana. En la cola todas son enviadas, así que no llevan distintivo de estado ni «Retrasada» (FICHA §4 y 11.2): el orden y la fecha del martes ya dicen cuál es la más antigua. Solo las que limpió quien mira llevan el distintivo «Tuya».
+- Las limpiezas que limpió el propio jefe van en un grupo aparte al final para no cortar el ritmo; se pueden abrir, pero con los botones desactivados (4.2). La cuenta del creador no tiene ese grupo (4.4).
 - Lista y revisión son pantallas distintas en todos los tamaños, dentro del mismo ancho de página que el resto de la app (`max-w-3xl`, 11.1). No hay maestro-detalle: la app no tiene ese patrón y, como tras aprobar o rechazar se pasa solo a la siguiente (4.2), el jefe no necesita volver a la lista entre una y otra.
 
 ### 4.2 Revisión de un coche (`/limpieza/revisar/:limpiezaId`)
@@ -420,7 +420,7 @@ Como todo se guarda al momento, «sin guardar» significa: un guardado o una fot
   - «Rechazar» desactivado mientras el comentario esté vacío (sin contar espacios), con la ayuda «Escribe qué hay que corregir» visible.
   - Si se cierra con Escape o Cancelar, el texto escrito se conserva mientras siga abierta esa revisión (no se pierde un comentario a medias).
   - Tras rechazar: toast «Coche 2 devuelto al empleado de limpieza» y paso a la siguiente.
-- **La limpió el propio jefe:** los dos botones desactivados y, encima, siempre visible: «La limpiaste tú. La tiene que revisar otro administrador.» (enlazado con `aria-describedby`).
+- **La limpió el propio jefe:** los dos botones desactivados y, encima, siempre visible: «La limpiaste tú. La tiene que revisar otro administrador.» (enlazado con `aria-describedby`). Excepción: la cuenta del creador (4.4).
 
 ### 4.3 Estados de la revisión
 
@@ -442,11 +442,19 @@ Como todo se guarda al momento, «sin guardar» significa: un guardado o una fot
 | Sin conexión | Banda `aviso`; Aprobar y Rechazar desactivados con «Sin conexión». |
 | Tiempo real | Una limpieza nueva enviada entra en la lista sin recargar y el contador sube. |
 
+### 4.4 La cuenta del creador (R2)
+
+Una sola cuenta (`propietario` en `perfiles`) revisa también lo que limpió ella. Para los demás administradores no cambia nada.
+- **Cola:** las suyas van en su orden normal, con «Tuya» en la fila y «, tuya» en el nombre accesible. Cuentan en el título, en la posición y en «siguiente».
+- **Revisión de una suya:** en el mismo sitio que los demás motivos, encima de los botones: «La limpiaste tú. Al revisarla, el historial dirá que la limpió y la revisó la misma persona.». Los botones siguen activos y lo llevan en `aria-describedby`. Sin conexión o en espera, ese sitio lo ocupa su motivo: solo hay un texto a la vez.
+- **Rechazar una suya:** la descripción del diálogo y el aviso no hablan del empleado: la corrige la misma persona.
+- **Después de limpiar:** el repaso, «¡Listo!» y la ficha enviada dicen que ya la puede revisar, en lugar de avisar al jefe.
+
 ---
 
 ## 5. Contador de pendientes
 
-- **Qué cuenta:** limpiezas `enviada` que el jefe **puede** revisar (no limpiadas por él). Así, si el único `admin` limpia un coche, no se queda con un contador que nunca baja. **[Alberto]** D4.
+- **Qué cuenta:** limpiezas `enviada` que el jefe **puede** revisar (no limpiadas por él). Así, si el único `admin` limpia un coche, no se queda con un contador que nunca baja. La cuenta del creador puede revisar todas, así que cuenta todas. **[Alberto]** D4.
 - **Dónde:** en «Limpieza» de la barra de escritorio, en la pestaña «Limpieza» de la rejilla móvil y en «Revisar» de la subnavegación, con la pastilla en tinta del rol de administrador (11.3). En el aviso de Esta semana no hay pastilla: el número va en el texto («3 limpiezas por revisar»). Solo para `admin`.
 - **Formato:** número; «9+» a partir de 10. Oculto cuando es 0 (sin «0»).
 - **Tiempo real:** se recalcula con `RELEER` cuando cambia `limpiezas`. Las aprobadas que aún se pueden deshacer no se cuentan.
@@ -483,6 +491,7 @@ Como todo se guarda al momento, «sin guardar» significa: un guardado o una fot
 
 - **Filtros:** coche (`Select`, incluye los dados de baja con la marca «de baja»), mes (`Select`, por defecto el mes en curso) y estado (chips como los de `Historial.tsx`). Los filtros se guardan en la dirección (`?coche=&mes=&estado=`) para que el botón atrás desde una ficha los conserve.
 - **Fila:** una por limpieza (coche y martes), con estado, quién limpió, quién revisó y el último comentario; se despliega para ver todos los eventos. «Ver la limpieza» abre la ficha en solo lectura (con fotos si no han caducado).
+- **La misma persona:** si la limpió y la revisó la misma (solo puede la cuenta del creador), una línea más bajo «Revisó», en el color del texto y con peso medio: «La limpió y la revisó la misma persona». Se mira por id, no por nombre, y solo si está aprobada o rechazada.
 - **Paginación:** «Ver más», como el historial del almacén.
 - **Informe en Excel:** solo el jefe, debajo de los filtros (sección 13).
 
@@ -1017,8 +1026,8 @@ El `Dialog` de rechazar (§4.2), con el `Select` de «Se aplica a» de Gestión 
 |                                             |
 | Reasignar a                                 |  Label
 | [ Elige a una persona                  v ]  |  Select h-11, foco inicial
-| No sale quien la rechazó: nadie revisa su   |  ayuda, aria-describedby
-| propio trabajo.                             |
+| No sale quien la rechazó: no puede          |  ayuda, aria-describedby
+| quedársela.                                 |
 |                                             |
 | Las fotos de los puntos revisados hace más  |  nota fija, text-sm muted
 | de 90 días pueden haberse borrado. Si falta |

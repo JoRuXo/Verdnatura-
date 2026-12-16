@@ -27,7 +27,7 @@ Es un proyecto sobre una empresa real. Lo que se filtra no se puede recoger.
 - `es_admin()`: activo y `admin`. El jefe que aprueba limpiezas es `admin`.
 - `es_usuario()`: tras la fase 2, activo y `admin` o `equipo`. **Trampa:** el rol `limpieza` queda fuera a propósito, así no ve stock, mapa, historial del almacén ni fotos de artículos. Por eso la fase 2 crea la política «Ver mi perfil» (`id = auth.uid()`): sin ella el empleado no podría iniciar sesión, porque hoy `perfiles` solo se lee con «Ver perfiles» (`es_usuario()`).
 - `en_limpieza()`: activo y `admin` o `limpieza`. El rol `equipo` no ve nada de Limpieza.
-- Nadie aprueba su propia limpieza; lo impide un trigger, no la interfaz.
+- Nadie aprueba su propia limpieza, salvo la cuenta del creador (`perfiles.propietario`, una sola, siempre `admin`); lo decide un trigger (`limpieza_reglas()`), no la interfaz. Esa cuenta está protegida por el trigger `proteger_propietario`: solo se toca desde SQL, como explica `20261219000000_propietario.sql`.
 - La interfaz solo oculta; cualquier permiso nuevo se escribe en RLS o en un trigger.
 - **Trampa:** hoy el rol `limpieza` no existe en estos cinco sitios: el tipo `Rol` y `aPerfil` (`src/auth/sesion.tsx`), la lectura de `useUsuarios()` y los textos `ROLES` (`src/usuarios/useUsuarios.ts`), la lista `ROLES` de `supabase/functions/usuarios` (al crear usuario) y el `CHECK` de `perfiles.rol`. Lo más grave: `editarPerfil` guarda el rol junto con el nombre, así que editar el nombre de un usuario `limpieza` con la app actual lo convertiría en `equipo` y le daría el almacén. No asignes el rol `limpieza` a nadie hasta que la fase 3 esté publicada.
 - No se crean cuentas ni se añaden personas sin permiso de Alberto.

@@ -177,7 +177,7 @@ Nota de vocabulario: la app de almacén llama «Administrador» al rol `admin` e
 | `limpieza.revision.grupo.tuyas.ayuda` | Las revisa otro administrador. | Bajo el h2 | |
 | `limpieza.revision.tarjeta` | {coche} · martes {fecha} | Título de la tarjeta | Ejemplo: «Coche 2 · martes 1 de diciembre». |
 | `limpieza.revision.tarjeta.linea` | Enviada hoy a las 10:42 · {n} fotos | Línea bajo el título | «1 foto» en singular. |
-| `limpieza.revision.tarjeta.tuya` | Tuya | Distintivo en la tarjeta de «Las tuyas» | Ver sección 13, nota 1: sin «Retrasada» en las enviadas. |
+| `limpieza.revision.tarjeta.tuya` | Tuya | Distintivo en las que limpió quien mira | Ver sección 13, nota 1: sin «Retrasada» en las enviadas. |
 | `limpieza.revision.tarjeta.aria` | {coche}, martes {fecha}, enviada {cuando}, {n} fotos | Nombre accesible del enlace | |
 | `limpieza.revision.vacio.titulo` | No hay nada por revisar | Estado vacío | |
 | `limpieza.revision.vacio.texto` | Cuando alguien envíe una limpieza, aparecerá aquí. | Estado vacío | |
@@ -198,7 +198,7 @@ Nota de vocabulario: la app de almacén llama «Administrador» al rol `admin` e
 | `limpieza.revision.sin_foto` | Puntos sin foto, hechos: {lista}. | Bajo las fotos | Ejemplo: «Puntos sin foto, hechos: Asientos y Volante.». Sin línea si no hay ninguno. |
 | `limpieza.revision.aprobar` | Aprobar | Botón principal, barra inferior | |
 | `limpieza.revision.rechazar` | Rechazar | Botón `outline` normal, barra inferior | El destructivo es solo `limpieza.rechazo.confirmar`, en el diálogo. |
-| `limpieza.revision.tuya.aviso` | La limpiaste tú. La tiene que revisar otro administrador. | Encima de la barra, `aria-describedby` | Los dos botones quedan desactivados. |
+| `limpieza.revision.tuya.aviso` | La limpiaste tú. La tiene que revisar otro administrador. | Encima de la barra, `aria-describedby` | Los dos botones quedan desactivados. La cuenta del creador ve otro texto (sección 17). |
 | `limpieza.revision.espera` | Aprobada. Se guarda en unos segundos. | Encima de la barra | Si se vuelve a un coche aprobado que aún se puede deshacer. |
 | `limpieza.revision.revisada` | Esta limpieza ya no está por revisar. | Banda neutra, sin barra | Al abrir una ya aprobada o rechazada. |
 | `limpieza.revision.sin_conexion` | Sin conexión. Podrás revisarla cuando vuelva la red. | Encima de la barra | Botón: «Sin conexión» (`comun.sin_conexion.boton`). |
@@ -251,6 +251,7 @@ Nota de vocabulario: la app de almacén llama «Administrador» al rol `admin` e
 | `limpieza.historial.grupo` | Martes {fecha} | h2, uno por cada martes | Ejemplo: «Martes 8 de diciembre». |
 | `limpieza.historial.fila.limpio` | Limpió: {autor} · {fecha}, {hora} | Línea de la fila | `{autor}` viene de `limpieza_eventos.autor`. Ejemplo: «Limpió: empleado de limpieza · 8 de diciembre, 10:42». |
 | `limpieza.historial.fila.reviso` | Revisó: {autor} · {fecha}, {hora} | Línea de la fila | |
+| `limpieza.historial.fila.misma_persona` | La limpió y la revisó la misma persona | Línea bajo «Revisó» | En inglés: «Cleaned and reviewed by the same person». Solo aprobada o rechazada. |
 | `limpieza.historial.fila.sin_revisar` | Sin revisar | Línea de la fila | Cuando sigue enviada. |
 | `limpieza.historial.fila.comentario` | «{comentario}» | Último comentario, si lo hay | |
 | `limpieza.historial.eventos.ver` | Ver eventos | Colapsable de la fila | `aria-label`: «Ver eventos de {coche}». Cambiado en el paso 5.3 (antes «Ver los eventos de {coche}») para que el nombre accesible empiece por el texto visible (WCAG 2.5.3). |
@@ -509,7 +510,7 @@ Añadida por el agente `limpieza` en el paso 5.3 (2026-12-09). Diseño en `docs/
 | `limpieza.reasignar.etiqueta` | Reasignar a | `Label` del `Select` | |
 | `limpieza.reasignar.placeholder` | Elige a una persona | Texto del `Select` vacío | |
 | `limpieza.reasignar.opcion` | {persona} ({rol}) | Opción del `Select` | `{rol}` es «Limpieza» o «Administrador», los nombres de `ROLES`. Quien mira: «{persona} (tú)». |
-| `limpieza.reasignar.ayuda` | No sale quien la rechazó: nadie revisa su propio trabajo. | Bajo el `Select`, `aria-describedby` | |
+| `limpieza.reasignar.ayuda` | No sale quien la rechazó: no puede quedársela. | Bajo el `Select`, `aria-describedby` | |
 | `limpieza.reasignar.fotos` | Las fotos de los puntos revisados hace más de 90 días pueden haberse borrado. Si falta alguna, habrá que repetirla. | Nota fija del diálogo | Texto neutro (M6: las fotos caducan a los 90 días de la última revisión). |
 | `limpieza.reasignar.nadie` | No hay nadie a quien reasignarla. Hace falta otra persona con la cuenta activa y el rol Limpieza o Administrador. Se da de alta en Usuarios. | Aviso `aviso` en lugar del `Select` | Solo queda «Cancelar». |
 | `limpieza.reasignar.cancelar` | Cancelar | Botón | `comun.cancelar`. |
@@ -576,3 +577,21 @@ De la maqueta `docs/limpieza/maqueta-facil.html`. Los textos van en el código j
 | Distintivos | Pendiente, Enviada, Aprobada, Rechazada, Retrasada, Reasignada | Pending, Sent, Approved, Sent back, Late, Reassigned |
 
 Gestión (solo en español): «Nombre en inglés (opcional)», con la ayuda «Lo ve quien usa la app en inglés. Si lo dejas vacío, sale el nombre en español.»; «Dibujo» (o «Sin dibujo»); «Zona del dibujo (opcional)» (o «Sin zona»), con la ayuda «Parte del coche que se señala en este paso. Si su dibujo no la tiene, sale el coche entero.»
+
+---
+
+## 17. Cuenta del creador (R2)
+
+Solo los ve esa cuenta. Sustituyen al texto normal cuando este no sería verdad para ella.
+
+| Dónde | Español | Inglés |
+|---|---|---|
+| Revisión de una suya, encima de los botones | La limpiaste tú. Al revisarla, el historial dirá que la limpió y la revisó la misma persona. | (solo en español) |
+| Diálogo de rechazo de una suya, descripción | Verás este comentario al abrir el coche, y podrás corregir la limpieza y volver a enviarla. | (solo en español) |
+| Aviso tras rechazar una suya | {coche} devuelto. Lo puedes corregir en Esta semana. | (solo en español) |
+| Repaso, completo | Termina y ya la podrás revisar | Finish, and then you can review it |
+| Terminado | Ya lo puedes revisar | You can review it now |
+| Ficha de una enviada | Enviada {cuando}. Ya la puedes revisar. | Sent {cuando}. You can review it now. |
+| Ficha y repaso de una que devolvió quien mira | La devolviste tú | You sent it back |
+| Repaso, coche sin puntos: título | Faltan los puntos | No cleaning steps |
+| Repaso, coche sin puntos: texto | Este coche no tiene puntos de limpieza activos. Añádelos en Gestión. | This vehicle has no active cleaning steps. Add them in Gestión. |

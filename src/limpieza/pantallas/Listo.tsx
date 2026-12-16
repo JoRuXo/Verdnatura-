@@ -4,6 +4,7 @@ import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { nombreEn, tx, useIdioma } from "@/lib/idioma";
 import { agruparSemana, otroMartes, retrasadoDe, sePuedeEditar, textoQuedan, type Limpieza } from "../modelo";
+import type { Quien } from "../contador";
 import { useSemana } from "../useLimpieza";
 import { DibujoCoche } from "../ilustraciones/DibujoCoche";
 import { useAltoCabecera } from "./useAltoCabecera";
@@ -13,7 +14,7 @@ import type { VueltaASemana } from "./EstaSemana";
  * Pantalla verde al terminar un coche (DISENO §14.4): dice que ya está y lleva al
  * siguiente. Los colores son fijos, también en modo oscuro: es una señal, no un fondo.
  */
-export function Listo({ l, yo }: { l: Limpieza; yo: string }) {
+export function Listo({ l, yo }: { l: Limpieza; yo: Quien }) {
   const idioma = useIdioma();
   const alto = useAltoCabecera();
   const semana = useSemana();
@@ -21,7 +22,7 @@ export function Listo({ l, yo }: { l: Limpieza; yo: string }) {
   useEffect(() => h1.current?.focus(), []);
 
   const porHacer = semana.data ? agruparSemana(semana.data.limpiezas).porHacer.filter((x) => x.id !== l.id) : null;
-  const mias = porHacer?.filter((x) => sePuedeEditar(x, yo)) ?? [];
+  const mias = porHacer?.filter((x) => sePuedeEditar(x, yo.id)) ?? [];
   const siguiente = mias.length ? mias[0] : null;
   // El mismo coche puede estar dos veces (dos martes): se dice de cuál es cada una
   const martes = otroMartes(l, undefined, idioma);
@@ -42,7 +43,7 @@ export function Listo({ l, yo }: { l: Limpieza; yo: string }) {
         {l.coche.ilustracion && <DibujoCoche ilustracion={l.coche.ilustracion} className="h-[min(180px,24dvh)] w-[250px] max-w-full bg-transparent" />}
         <p className="break-words text-[19px] font-bold">{nombreEn(l.coche, idioma)}</p>
         {martes && <p className="text-[17px]">{martes}</p>}
-        <p className="text-[19px]">{tx(idioma, "El jefe ya lo puede mirar", "The boss can check it now")}</p>
+        <p className="text-[19px]">{yo.propietario ? tx(idioma, "Ya lo puedes revisar", "You can review it now") : tx(idioma, "El jefe ya lo puede mirar", "The boss can check it now")}</p>
       </div>
       {/* Pegado abajo: en un móvil pequeño, el botón se ve sin tener que bajar */}
       <div className="sticky bottom-0 bg-background">

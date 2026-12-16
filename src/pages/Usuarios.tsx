@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { toast } from "sonner";
-import { Copy, KeyRound, Loader2, MoreHorizontal, Pencil, RefreshCw, ShieldCheck, UserPlus, UserRoundCheck, UserRoundX } from "lucide-react";
+import { Copy, KeyRound, Loader2, Lock, MoreHorizontal, Pencil, RefreshCw, ShieldCheck, UserPlus, UserRoundCheck, UserRoundX } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,6 +34,7 @@ import {
   cambiarAcceso,
   crearUsuario,
   editarPerfil,
+  estaProtegida,
   generarContrasena,
   ponerContrasena,
   useUsuarios,
@@ -224,7 +225,17 @@ function DialogoPersona({ abierto, usuario, onCerrar }: { abierto: boolean; usua
                   <CampoContrasena id="persona-contrasena" valor={password} onCambiar={setPassword} />
                 </>
               )}
-              <ElegirRol valor={rol} onCambiar={setRol} bloqueado={soyYo ? "Tu propio rol no lo puedes cambiar: pídeselo a otro administrador." : undefined} />
+              <ElegirRol
+                valor={rol}
+                onCambiar={setRol}
+                bloqueado={
+                  !soyYo
+                    ? undefined
+                    : yo.propietario
+                      ? "Tu cuenta es la del creador de la app: siempre es de administrador."
+                      : "Tu propio rol no lo puedes cambiar: pídeselo a otro administrador."
+                }
+              />
               {error && <Aviso>{error}</Aviso>}
               <DialogFooter>
                 <Button type="button" variant="outline" onClick={onCerrar}>
@@ -316,12 +327,15 @@ function DialogoNuevaContrasena({ usuario, onCerrar }: { usuario: Usuario | null
 function FilaUsuario({
   u,
   esYo,
+  protegida,
   onEditar,
   onContrasena,
   onAcceso,
 }: {
   u: Usuario;
   esYo: boolean;
+  /** La cuenta del creador, vista por otra persona: sin opciones. */
+  protegida: boolean;
   onEditar: () => void;
   onContrasena: () => void;
   onAcceso: () => void;
@@ -340,40 +354,56 @@ function FilaUsuario({
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-medium">
           <span className={cn("truncate", !u.activo && "text-muted-foreground")}>{u.nombre}</span>
+          {u.propietario && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-foreground">
+              <Lock className="h-3 w-3" aria-hidden="true" /> Creador
+            </span>
+          )}
           {esYo && <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">Tú</span>}
         </p>
         <p className="truncate text-sm text-muted-foreground">{u.email}</p>
+        {protegida && (
+          <div className="mt-1 space-y-1">
+            {/* En el móvil el rol va en el menú, y esta fila no lo tiene */}
+            <div className="sm:hidden">
+              <RolYEstado u={u} />
+            </div>
+            <p className="text-xs text-muted-foreground">Cuenta protegida: solo la puede cambiar esa persona.</p>
+          </div>
+        )}
       </div>
       <div className="hidden shrink-0 flex-col items-end gap-1 sm:flex">
         <RolYEstado u={u} />
       </div>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" aria-label={`Opciones de ${u.nombre}`}>
-            <MoreHorizontal className="h-4 w-4" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
-          <div className="px-2 py-1.5 sm:hidden">
-            <RolYEstado u={u} />
-          </div>
-          <DropdownMenuItem onSelect={onEditar} className="gap-2">
-            <Pencil className="h-4 w-4" /> Editar nombre y rol
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={onContrasena} className="gap-2" disabled={!u.activo}>
-            <KeyRound className="h-4 w-4" /> Poner contraseña nueva
-          </DropdownMenuItem>
-          {!esYo && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={onAcceso} className={cn("gap-2", u.activo && "text-peligro-texto focus:text-peligro-texto")}>
-                {u.activo ? <UserRoundX className="h-4 w-4" /> : <UserRoundCheck className="h-4 w-4" />}
-                {u.activo ? "Quitar acceso" : "Devolver acceso"}
-              </DropdownMenuItem>
-            </>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {!protegida && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" aria-label={`Opciones de ${u.nombre}`}>
+              <MoreHorizontal className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            <div className="px-2 py-1.5 sm:hidden">
+              <RolYEstado u={u} />
+            </div>
+            <DropdownMenuItem onSelect={onEditar} className="gap-2">
+              <Pencil className="h-4 w-4" /> Editar nombre y rol
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onContrasena} className="gap-2" disabled={!u.activo}>
+              <KeyRound className="h-4 w-4" /> Poner contraseña nueva
+            </DropdownMenuItem>
+            {!esYo && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={onAcceso} className={cn("gap-2", u.activo && "text-peligro-texto focus:text-peligro-texto")}>
+                  {u.activo ? <UserRoundX className="h-4 w-4" /> : <UserRoundCheck className="h-4 w-4" />}
+                  {u.activo ? "Quitar acceso" : "Devolver acceso"}
+                </DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </li>
   );
 }
@@ -431,6 +461,7 @@ const Usuarios = () => {
       key={u.id}
       u={u}
       esYo={u.id === yo.id}
+      protegida={estaProtegida(u, yo.id)}
       onEditar={() => setPersona({ abierto: true, usuario: u })}
       onContrasena={() => setParaContrasena(u)}
       onAcceso={() => setParaAcceso(u)}

@@ -118,7 +118,7 @@ function DialogoReasignar({
                 </SelectContent>
               </Select>
               <p id={ID_AYUDA} className="text-xs text-muted-foreground">
-                No sale quien la rechazó: nadie revisa su propio trabajo.
+                No sale quien la rechazó: no puede quedársela.
               </p>
             </div>
           ) : (

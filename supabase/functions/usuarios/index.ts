@@ -8,10 +8,16 @@
 //   { accion: "baja", id }   quita el acceso (no se borra: su nombre sigue en el historial)
 //   { accion: "alta", id }   lo devuelve
 //
+// Cuenta del creador (perfiles.propietario): «contrasena», «baja» y «alta» sobre
+// ella solo valen si la llama esa misma persona; a cualquier otra, 403. Ni ella
+// puede quitarse el acceso. «crear» no admite la marca: se pone desde SQL (ver
+// 20261219000000_propietario.sql, que se aplica ANTES de desplegar esta versión).
+// Si no se puede leer el perfil de destino, no se cambia nada.
+//
 // Se despliega desde el panel de Supabase (Edge Functions) con «Verify JWT»
 // apagado: la comprobación de quién llama la hace la propia función.
 
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -48,6 +54,23 @@ const ROLES = ["admin", "equipo", "limpieza"];
 const PARA_SIEMPRE = "876000h"; // unos 100 años
 const texto = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
+/**
+ * El perfil sobre el que se actúa, o la respuesta de error si no se puede seguir: no
+ * se ha podido leer, no existe o es la cuenta del creador y llama otra persona.
+ * Hay que usar el id que devuelve, que es el de la base de datos: el de la petición
+ * puede venir en mayúsculas y no coincidir al compararlo.
+ */
+async function leerDestino(admin: SupabaseClient, id: string, idQuienLlama: string): Promise<{ id: string } | Response> {
+  if (!id) return fallo("Falta el usuario.");
+  const { data, error } = await admin.from("perfiles").select("id, propietario").eq("id", id).maybeSingle();
+  if (error) return fallo("No se ha podido comprobar el usuario y no se ha cambiado nada. Inténtalo otra vez.", 500);
+  if (!data) return fallo("Ese usuario no existe.", 404);
+  if (data.propietario !== false && data.id !== idQuienLlama) {
+    return fallo("La cuenta del creador está protegida: solo esa persona puede cambiarla.", 403);
+  }
+  return { id: data.id };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return fallo("Método no permitido", 405);
@@ -71,7 +94,6 @@ Deno.serve(async (req) => {
   } catch {
     return fallo("Petición no válida");
   }
-  const id = texto(datos.id);
   const password = typeof datos.password === "string" ? datos.password : "";
 
   switch (datos.accion) {
@@ -104,17 +126,20 @@ Deno.serve(async (req) => {
     }
 
     case "contrasena": {
-      if (!id) return fallo("Falta el usuario.");
       if (password.length < 8) return fallo("La contraseña tiene que tener al menos 8 caracteres.");
-      const { error } = await admin.auth.admin.updateUserById(id, { password });
+      const destino = await leerDestino(admin, texto(datos.id), yo.id);
+      if (destino instanceof Response) return destino;
+      const { error } = await admin.auth.admin.updateUserById(destino.id, { password });
       if (error) return fallo(`No se ha podido cambiar la contraseña: ${error.message}`);
       return responder({ ok: true });
     }
 
     case "baja":
     case "alta": {
-      if (!id) return fallo("Falta el usuario.");
       const baja = datos.accion === "baja";
+      const destino = await leerDestino(admin, texto(datos.id), yo.id);
+      if (destino instanceof Response) return destino;
+      const { id } = destino;
       if (baja && id === yo.id) return fallo("No puedes quitarte el acceso a ti mismo.");
       // Primero el perfil: si es el último administrador, la base de datos no deja
       const { error: errorPerfil } = await admin.from("perfiles").update({ activo: !baja }).eq("id", id);

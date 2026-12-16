@@ -36,6 +36,8 @@ import {
   contenidoRevision,
   estadoRevision,
   esPropia,
+  laRevisaOtro,
+  mismaPersona,
   fotosDe,
   lineaCola,
   nombreFilaCola,
@@ -81,6 +83,8 @@ import {
 const a = (iso: string) => new Date(iso);
 const MIERCOLES_9 = a("2026-12-09T10:00:00Z");
 const MARTES_8 = a("2026-12-08T10:00:00Z");
+const JEFE = { id: "p-jefe", propietario: false };
+const CREADOR = { id: "p-creador", propietario: true };
 
 const punto = (id: string, nombre: string, o: Partial<Punto> = {}): Punto => ({
   id,
@@ -565,14 +569,41 @@ describe("cola de revisión (DISENO §4.1)", () => {
       limpieza({ id: "5", estado: "pendiente" }),
       limpieza({ id: "6", estado: "aprobada", limpiadoPor: "p-empleado", limpiadoEn: "2026-12-08T07:00:00Z" }),
     ];
-    const { porRevisar, tuyas } = colaRevision(lista, "p-jefe");
+    const { porRevisar, tuyas } = colaRevision(lista, JEFE);
     expect(porRevisar.map((l) => l.id)).toEqual(["2", "3", "1"]);
     expect(tuyas.map((l) => l.id)).toEqual(["4"]);
   });
 
+  it("la cuenta del creador: las suyas, en su orden normal, con posición y siguiente; sin grupo aparte", () => {
+    const lista = [
+      enviada("1", "2026-12-08", "2026-12-08T09:42:00Z"),
+      enviada("4", "2026-12-08", "2026-12-08T08:00:00Z", "p-creador"),
+      enviada("2", "2026-12-01", "2026-12-01T16:10:00Z", "p-jefe"),
+    ];
+    const { porRevisar, tuyas } = colaRevision(lista, CREADOR);
+    expect(porRevisar.map((l) => l.id)).toEqual(["2", "4", "1"]);
+    expect(tuyas).toEqual([]);
+    expect(posicionEnCola(porRevisar, "4")).toEqual({ n: 2, m: 3 });
+    expect(siguienteEnCola(porRevisar, "2")).toBe("4");
+    // En la fila se sabe que la limpió él
+    expect(nombreFilaCola(porRevisar[1], CREADOR.id, MIERCOLES_9)).toMatch(/, tuya$/);
+    // Recién aprobada (D3), la suya también sale de la cola
+    expect(colaRevision(lista, CREADOR, new Set(["4"])).porRevisar.map((l) => l.id)).toEqual(["2", "1"]);
+    // Para otro administrador, la del creador es una más y la suya sigue aparte
+    const deOtro = colaRevision(lista, JEFE);
+    expect(deOtro.porRevisar.map((l) => l.id)).toEqual(["4", "1"]);
+    expect(deOtro.tuyas.map((l) => l.id)).toEqual(["2"]);
+  });
+
+  it("la revisa otro: solo si la limpió quien mira y no es la cuenta del creador", () => {
+    expect(laRevisaOtro({ limpiadoPor: "p-jefe" }, JEFE)).toBe(true);
+    expect(laRevisaOtro({ limpiadoPor: "p-empleado" }, JEFE)).toBe(false);
+    expect(laRevisaOtro({ limpiadoPor: "p-creador" }, CREADOR)).toBe(false);
+  });
+
   it("las aprobadas que aún se pueden deshacer (D3) ya no salen", () => {
     const lista = [enviada("1", "2026-12-08", "2026-12-08T09:00:00Z"), enviada("2", "2026-12-08", "2026-12-08T10:00:00Z")];
-    expect(colaRevision(lista, "p-jefe", new Set(["1"])).porRevisar.map((l) => l.id)).toEqual(["2"]);
+    expect(colaRevision(lista, JEFE, new Set(["1"])).porRevisar.map((l) => l.id)).toEqual(["2"]);
   });
 
   it("propia: la limpió quien mira (sin nadie que la enviara, no es de nadie)", () => {
@@ -673,18 +704,33 @@ describe("revisión de un coche (DISENO §4.2)", () => {
 
   it("aprobar y rechazar: nunca la propia, solo si está enviada y con red; en espera, tampoco", () => {
     const enviada = { estado: "enviada" as const, limpiadoPor: "p-empleado" };
-    expect(estadoRevision({ l: enviada, yo: "p-jefe", enLinea: true, enEspera: false })).toEqual({ puede: true, bloqueo: null, texto: "" });
-    expect(estadoRevision({ l: { ...enviada, limpiadoPor: "p-jefe" }, yo: "p-jefe", enLinea: true, enEspera: false })).toMatchObject({
+    expect(estadoRevision({ l: enviada, yo: JEFE, enLinea: true, enEspera: false })).toEqual({ puede: true, bloqueo: null, texto: "" });
+    expect(estadoRevision({ l: { ...enviada, limpiadoPor: "p-jefe" }, yo: JEFE, enLinea: true, enEspera: false })).toMatchObject({
       puede: false,
       bloqueo: "propia",
       texto: "La limpiaste tú. La tiene que revisar otro administrador.",
     });
-    expect(estadoRevision({ l: enviada, yo: "p-jefe", enLinea: false, enEspera: false })).toMatchObject({ puede: false, bloqueo: "sin-conexion" });
-    expect(estadoRevision({ l: { ...enviada, estado: "aprobada" }, yo: "p-jefe", enLinea: true, enEspera: false })).toMatchObject({
+    expect(estadoRevision({ l: enviada, yo: JEFE, enLinea: false, enEspera: false })).toMatchObject({ puede: false, bloqueo: "sin-conexion" });
+    expect(estadoRevision({ l: { ...enviada, estado: "aprobada" }, yo: JEFE, enLinea: true, enEspera: false })).toMatchObject({
       puede: false,
       bloqueo: "revisada",
     });
-    expect(estadoRevision({ l: enviada, yo: "p-jefe", enLinea: true, enEspera: true })).toMatchObject({ puede: false, bloqueo: "en-espera" });
+    expect(estadoRevision({ l: enviada, yo: JEFE, enLinea: true, enEspera: true })).toMatchObject({ puede: false, bloqueo: "en-espera" });
+  });
+
+  it("la cuenta del creador revisa las suyas: se avisa sin bloquear; sin red, en espera o ya revisada manda su motivo", () => {
+    const suya = { estado: "enviada" as const, limpiadoPor: "p-creador" };
+    const con = (o: object) => estadoRevision({ l: suya, yo: CREADOR, enLinea: true, enEspera: false, ...o });
+    expect(con({})).toEqual({
+      puede: true,
+      bloqueo: null,
+      texto: "La limpiaste tú. Al revisarla, el historial dirá que la limpió y la revisó la misma persona.",
+    });
+    expect(con({ enLinea: false })).toEqual({ puede: false, bloqueo: "sin-conexion", texto: "Sin conexión. Podrás revisarla cuando vuelva la red." });
+    expect(con({ enEspera: true })).toEqual({ puede: false, bloqueo: "en-espera", texto: "Aprobada. Se guarda en unos segundos." });
+    expect(con({ l: { ...suya, estado: "aprobada" } })).toMatchObject({ puede: false, bloqueo: "revisada" });
+    // Las de otra persona, sin aviso
+    expect(con({ l: { ...suya, limpiadoPor: "p-empleado" } })).toEqual({ puede: true, bloqueo: null, texto: "" });
   });
 
   it("el comentario de un rechazo no puede ser solo espacios", () => {
@@ -703,6 +749,17 @@ describe("historial de Limpieza (DISENO §6)", () => {
     comentario: "",
     fecha,
     ...o,
+  });
+
+  it("la limpió y la revisó la misma persona: por id y solo mientras está aprobada o rechazada", () => {
+    const suya = { limpiadoPor: "p-creador", revisadoPor: "p-creador" };
+    expect(mismaPersona({ ...suya, estado: "aprobada" })).toBe(true);
+    expect(mismaPersona({ ...suya, estado: "rechazada" })).toBe(true);
+    expect(mismaPersona({ ...suya, estado: "aprobada", revisadoPor: "p-jefe" })).toBe(false);
+    // Rechazada y vuelta a enviar: ya no tiene revisor
+    expect(mismaPersona({ ...suya, estado: "enviada", revisadoPor: null })).toBe(false);
+    expect(mismaPersona({ ...suya, estado: "enviada" })).toBe(false);
+    expect(mismaPersona({ estado: "aprobada", limpiadoPor: null, revisadoPor: null })).toBe(false);
   });
 
   it("lee los eventos de la base de datos y descarta una acción que no conoce", () => {

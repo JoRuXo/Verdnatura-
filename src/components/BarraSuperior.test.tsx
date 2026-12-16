@@ -4,22 +4,22 @@ import { MemoryRouter } from "react-router-dom";
 import type { Rol } from "@/auth/acceso";
 
 // La barra y el menú ☰ según el rol, sin base de datos.
-const sesion = vi.hoisted(() => ({ rol: "admin" as Rol }));
+const sesion = vi.hoisted(() => ({ rol: "admin" as Rol, propietario: false }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
 vi.mock("@/lib/tiempoReal", () => ({ useConexionTiempoReal: () => "conectado" }));
 vi.mock("@/lib/instalar", () => ({ useInstalacion: () => ({ puede: true, instalar: async () => true }) }));
 vi.mock("@/auth/sesion", () => ({
-  usePerfil: () => ({ id: "p-1", nombre: "Persona de prueba", email: "prueba@example.com", rol: sesion.rol, activo: true }),
+  usePerfil: () => ({ id: "p-1", nombre: "Persona de prueba", email: "prueba@example.com", rol: sesion.rol, activo: true, propietario: sesion.propietario }),
   useSesion: () => ({ salir: vi.fn() }),
 }));
 // Exportar lee artículos y mapa: aquí solo se mira si se monta
 vi.mock("@/exportar/DialogoExportar", () => ({ DialogoExportar: () => <p>Diálogo de exportar montado</p> }));
 // El contador de Limpieza sin base de datos: se mira con qué se pregunta y cómo se pinta
-const contador = vi.hoisted(() => ({ n: 0, llamadas: [] as [string, boolean][] }));
+const contador = vi.hoisted(() => ({ n: 0, llamadas: [] as [{ id: string; propietario: boolean }, boolean][] }));
 vi.mock("@/limpieza/contador", async (original) => ({
   ...(await original<typeof import("@/limpieza/contador")>()),
-  usePorRevisar: (yo: string, activo: boolean) => {
-    contador.llamadas.push([yo, activo]);
+  usePorRevisar: ({ id, propietario }: { id: string; propietario: boolean }, activo: boolean) => {
+    contador.llamadas.push([{ id, propietario }, activo]);
     return activo ? contador.n : 0;
   },
 }));
@@ -43,6 +43,7 @@ beforeEach(() => {
   FUNCIONES.limpieza = true;
   contador.n = 0;
   contador.llamadas = [];
+  sesion.propietario = false;
 });
 afterEach(() => {
   cambiarIdioma("es");
@@ -171,7 +172,13 @@ describe("contador de pendientes de revisar (DISENO §5 y §11.3)", () => {
       // La pastilla no se lee dos veces: el número ya va en el nombre del enlace
       expect(within(enlace).getByText("3")).toHaveAttribute("aria-hidden", "true");
     }
-    expect(contador.llamadas).toContainEqual(["p-1", true]);
+    expect(contador.llamadas).toContainEqual([{ id: "p-1", propietario: false }, true]);
+  });
+
+  it("para la cuenta del creador pregunta como creador (cuenta también las suyas)", () => {
+    sesion.propietario = true;
+    abrir("admin");
+    expect(contador.llamadas).toContainEqual([{ id: "p-1", propietario: true }, true]);
   });
 
   it("desde 10 pone «9+»", () => {

@@ -3,20 +3,21 @@ import { Link, useLocation } from "react-router-dom";
 import { Car, ChevronRight, ClipboardCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePerfil } from "@/auth/sesion";
-import { colaRevision, fechaLarga, lineaCola, nombreFilaCola, type Limpieza } from "../modelo";
+import { colaRevision, esPropia, fechaLarga, lineaCola, nombreFilaCola, type Limpieza } from "../modelo";
 import { useAprobacionesEnEspera, useCola, useEnLinea } from "../useLimpieza";
 import { AvisoError, BandaSinConexion, Cargando, Distintivos, Vacio } from "./comunes";
 import { ESPACIO_DURO } from "./anuncios";
 
 // Cola de revisión del jefe (/limpieza/revisar): las enviadas, de la más antigua a la
-// más reciente; las que limpió él, aparte y al final. Diseño en docs/limpieza/DISENO.md
+// más reciente; las que limpió él, aparte y al final (la cuenta del creador, que también las
+// revisa, las ve en su sitio). Diseño en docs/limpieza/DISENO.md
 // §4.1 y §11.4; textos en TEXTOS.md §5.1.
 
 /** Estado que deja la revisión al volver aquí: el foco vuelve a la fila de ese coche (DISENO §8). */
 export type VueltaACola = { desde?: string } | null;
 
 /** Una fila de la cola: toda la fila es un enlace a su revisión (DISENO §11.4). Sin distintivo de estado: todas son enviadas. */
-function FilaCola({ l, yo, ahora, tuya }: { l: Limpieza; yo: string; ahora: Date; tuya?: boolean }) {
+function FilaCola({ l, yo, ahora }: { l: Limpieza; yo: string; ahora: Date }) {
   return (
     <li>
       <Link
@@ -33,7 +34,7 @@ function FilaCola({ l, yo, ahora, tuya }: { l: Limpieza; yo: string; ahora: Date
             <span className="min-w-0 break-words">
               {l.coche.nombre} · {fechaLarga(l.semana)}
             </span>
-            {tuya && <Distintivos lista={["tuya"]} />}
+            {esPropia(l, yo) && <Distintivos lista={["tuya"]} />}
           </p>
           <p className="text-sm text-muted-foreground">{lineaCola(l, ahora)}</p>
         </div>
@@ -54,7 +55,7 @@ const RevisionCola = () => {
   const [anuncio, setAnuncio] = useState("");
 
   const ahora = new Date();
-  const grupos = cola.data ? colaRevision(cola.data, yo.id, espera) : null;
+  const grupos = cola.data ? colaRevision(cola.data, yo, espera) : null;
 
   // Al llegar: al volver de una revisión, a la fila de ese coche; si no, al título
   const enfocada = useRef(false);
@@ -125,7 +126,7 @@ const RevisionCola = () => {
             </div>
             <ul className="divide-y overflow-hidden rounded-xl border">
               {grupos.tuyas.map((l) => (
-                <FilaCola key={l.id} l={l} yo={yo.id} ahora={ahora} tuya />
+                <FilaCola key={l.id} l={l} yo={yo.id} ahora={ahora} />
               ))}
             </ul>
           </section>

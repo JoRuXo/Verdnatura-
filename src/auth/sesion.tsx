@@ -18,6 +18,8 @@ export type Perfil = {
   email: string;
   rol: Rol;
   activo: boolean;
+  /** La cuenta del creador de la app: una sola, siempre administrador y protegida en la base de datos. */
+  propietario: boolean;
 };
 
 export type EstadoSesion =
@@ -38,13 +40,13 @@ type Contexto = EstadoSesion & {
 
 const ContextoSesion = createContext<Contexto | null>(null);
 
-const aPerfil = (f: { id: string; nombre: string; email: string; rol: string; activo: boolean }): Perfil => ({
+const aPerfil = (f: { id: string; nombre: string; email: string; rol: string; activo: boolean; propietario: boolean }): Perfil => ({
   ...f,
   rol: aRol(f.rol),
 });
 
 async function leerPerfil(sesion: Session): Promise<EstadoSesion> {
-  const { data, error } = await supabase.from("perfiles").select("id, nombre, email, rol, activo").eq("id", sesion.user.id).maybeSingle();
+  const { data, error } = await supabase.from("perfiles").select("id, nombre, email, rol, activo, propietario").eq("id", sesion.user.id).maybeSingle();
   if (error) throw error;
   if (!data || !data.activo) return { estado: "sin-acceso", email: sesion.user.email ?? "" };
   return { estado: "dentro", perfil: aPerfil(data) };

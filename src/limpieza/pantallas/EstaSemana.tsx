@@ -114,10 +114,11 @@ function Grupo({ titulo, children }: { titulo: string; children: React.ReactNode
 }
 
 const EstaSemana = () => {
-  const { id: yo, rol } = usePerfil();
+  const perfil = usePerfil();
+  const yo = perfil.id;
   const idioma = useIdioma();
-  const admin = rol === "admin";
-  const porRevisar = usePorRevisar(yo, admin);
+  const admin = perfil.rol === "admin";
+  const porRevisar = usePorRevisar(perfil, admin);
   const semana = useSemana();
   const preparar = usePrepararSemana();
   const enLinea = useEnLinea();

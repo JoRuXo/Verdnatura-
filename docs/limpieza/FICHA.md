@@ -11,7 +11,7 @@ Los martes, el empleado de limpieza limpia los coches eléctricos de la empresa 
 
 ## 2. Decisiones de Alberto (cerradas)
 - Empleado: una sola persona, con un rol nuevo `limpieza`. Solo ve la sección Limpieza.
-- Jefe: cuenta con rol `admin`. Nunca aprueba una limpieza que haya hecho él.
+- Jefe: cuenta con rol `admin`. Nunca aprueba una limpieza que haya hecho él, salvo la cuenta del creador (más abajo).
 - Calendario: siempre los martes. No existe el estado «no procede».
 - Rechazo: la limpieza vuelve a estar pendiente de rehacer, con un comentario obligatorio.
 - Avisos: ninguno externo. Solo un contador dentro de la app.
@@ -22,7 +22,7 @@ Los martes, el empleado de limpieza limpia los coches eléctricos de la empresa 
 - Ninguna cuenta (real ni de prueba) se crea sin permiso de Alberto.
 - Modo fácil y dos idiomas (2026-12-15): la pantalla del empleado está pensada para usarse sin experiencia previa, en español o en inglés, y lee el paso en voz alta. Un punto por pantalla, con el dibujo del coche y un solo botón grande. Manda la maqueta `docs/limpieza/maqueta-facil.html`. Lo que es solo del jefe (Revisar, Gestión, informe) sigue en español.
 - Notas del coche (2026-12-16): solo las lee y las cambia el jefe, también en la base de datos.
-- Cuenta del creador (2026-12-16, **pendiente**: fase R2 de `docs/PLANNING.md`): una sola cuenta protegida que, además, podrá revisar sus propias limpiezas. Hasta que se haga, nadie revisa las suyas.
+- Cuenta del creador (2026-12-16, fase R2 de `docs/PLANNING.md`; aplicada): una sola cuenta protegida (`propietario` en `perfiles`), siempre `admin`, que además aprueba y rechaza sus propias limpiezas. El historial dice cuándo la limpió y la revisó la misma persona. Los demás administradores siguen sin poder revisar las suyas.
 
 ## 3. Fuera de alcance (esta versión)
 - Avisos por correo, push o mensajería: solo contador en la app.
@@ -61,7 +61,7 @@ Los permisos reales están en la base de datos (RLS y triggers). La interfaz sol
 | Marcar puntos y subir fotos | Sí, solo en las suyas y mientras esté pendiente o rechazada | Sí, solo en las suyas y mientras esté pendiente o rechazada | No |
 | Cambiar resultados o fotos de una limpieza enviada o aprobada | No | No | No |
 | Enviar («Marcar como limpio») | Sí, solo en las suyas y con todo completo | Sí, solo en las suyas y con todo completo | No |
-| Aprobar o rechazar | Sí, salvo las que limpió él | No | No |
+| Aprobar o rechazar | Sí, salvo las que limpió él. La cuenta del creador, también las suyas | No | No |
 | Reasignar una limpieza `rechazada` cuyo autor ya no tiene acceso (baja o cambio de rol), con `reasignar_limpieza()` | Sí, a una persona activa con rol `limpieza` o `admin` que no sea quien la rechazó | No | No |
 | Borrar fotos caducadas (bucket y `vaciar_fotos()`). Las vigentes no las borra nadie desde la app: lo impide la política del bucket desde la migración `20261216000000` | Sí | No | No |
 | Informe Excel de Limpieza | Sí | No | No |
@@ -69,7 +69,7 @@ Los permisos reales están en la base de datos (RLS y triggers). La interfaz sol
 
 «Suya» significa `limpiado_por` vacío o igual a quien hace la petición (`limpiado_por IS NULL OR limpiado_por = auth.uid()`).
 
-Si hay un solo `admin` y es él quien limpia, su limpieza se queda en `enviada` hasta que otro `admin` la revise. Es lo esperado: nadie se aprueba a sí mismo.
+Si hay un solo `admin` y es él quien limpia, su limpieza se queda en `enviada` hasta que otro `admin` la revise. Es lo esperado: nadie se aprueba a sí mismo. La única excepción es la cuenta del creador (`propietario`), que sí revisa las suyas.
 
 ## 6. Modelo de datos (resumen)
 Detalle en la migración de la fase 2. Una sola migración nueva; las aplicadas no se tocan.
@@ -83,7 +83,7 @@ Detalle en la migración de la fase 2. Una sola migración nueva; las aplicadas 
 - Las claves de `ilustracion` y `zona` son las de `src/limpieza/ilustraciones/catalogo.ts` y las limita un `CHECK`: añadir una pide también una migración. Estos cuatro campos llegan con `20261217000000_limpieza_dibujos_e_idioma.sql`, que se aplica **antes** de publicar la app que los pide.
 - **`limpiezas`:** id, coche_id, semana (`date`, siempre martes), estado, limpiado_por, limpiado_en, revisado_por, revisado_en, comentario. Único por (coche_id, semana). Ningún rol inserta ni borra desde la app: solo `preparar_semana()`. `limpiado_por`, `limpiado_en`, `revisado_por` y `revisado_en` los pone la base de datos.
 - **`limpieza_resultados`:** limpieza_id, punto_id, hecho, ruta_foto. Clave (limpieza_id, punto_id). La base de datos rechaza cualquier cambio (alta, edición o borrado, de cualquier rol, `admin` incluido) si la limpieza está `enviada` o `aprobada`.
-- **Reglas en un trigger `BEFORE UPDATE` de `limpiezas`:** envío solo desde pendiente o rechazada, solo en las suyas y con todo completo; revisión solo desde enviada, nunca por quien limpió; rechazo con comentario.
+- **Reglas en un trigger `BEFORE UPDATE` de `limpiezas`:** envío solo desde pendiente o rechazada, solo en las suyas y con todo completo; revisión solo desde enviada, nunca por quien limpió (salvo la cuenta del creador); rechazo con comentario.
 - **`preparar_semana()`:** `SECURITY DEFINER`, comprueba `en_limpieza()` dentro y no tiene `EXECUTE` para `anon`. Llama a `preparar_semana_interna()`, que crea las filas del martes de la semana para los coches activos, sin duplicar, y que ningún rol de la app puede ejecutar. pg_cron llama a la interna los martes; la app llama a `preparar_semana()` de respaldo al abrir la sección.
 - **Bucket privado `fotos-limpieza`:** 10 MB, jpeg y webp. Fotos con enlace firmado, como `fotos-articulos`. Sin política de `UPDATE`: una foto no se sobrescribe, se sube otra.
 - **`fotos_caducadas()`** (desde la migración `20261215000000`, también las de pendientes cuyo martes fue hace más de 90 días y los objetos que no son de ninguna limpieza)**:** rutas de fotos de limpiezas `aprobada` o `rechazada` cuya última revisión (`revisado_en`) tiene más de 90 días, y solo fotos subidas hace más de 90 días (`storage.objects.created_at`): una foto nunca se borra antes de 90 días desde que se subió. Las `enviada` sin revisar se conservan. Solo para `admin`. (Hasta M6 contaba desde `limpiado_en`.)
@@ -98,7 +98,7 @@ Detalle en la migración de la fase 2. Una sola migración nueva; las aplicadas 
 2. El empleado entra con su cuenta y cae directamente en Limpieza > «Esta semana».
 3. Abre un coche y hace los puntos de uno en uno: «Hecho» o «Hacer foto». Las fotos se comprimen en el móvil y suben mientras sigue.
 4. Al final, el repaso. Con todo completo, «He terminado» (antes «Marcar como limpio») pasa la limpieza a `enviada` y lleva al siguiente coche.
-5. El jefe ve el contador de pendientes de revisar, abre la cola, mira las fotos grandes y aprueba, o rechaza con comentario. Si la limpió él mismo, la tiene que revisar otro `admin`.
+5. El jefe ve el contador de pendientes de revisar, abre la cola, mira las fotos grandes y aprueba, o rechaza con comentario. Si la limpió él mismo, la tiene que revisar otro `admin`, salvo que sea la cuenta del creador: entonces la revisa él y el historial lo dice.
 6. Si se rechaza, el empleado ve el comentario, corrige y vuelve a enviar.
 7. Cada mes, el jefe saca el Excel. A los 90 días las fotos se borran; los datos se quedan.
 
@@ -241,6 +241,17 @@ Código hecho el 2026-12-15 (agente `limpieza`), sin commit. Diseño en DISENO �
 - [x] Gestión guarda el nombre en inglés, el dibujo (con vista previa) y la zona; sin dibujo o sin zona, null. *Prueba:* «nombre en inglés y dibujo…» y «nombre en inglés y zona del dibujo…» en `gestion.test.tsx`.
 - [ ] Recorrido en un móvil de verdad: cámara, «Escuchar» en los dos idiomas y letra grande del sistema.
 
+### Cuenta del creador (R2, 2026-12-16)
+Hecho el 2026-12-16. La regla de la base de datos (`limpieza_reglas()`, sin la restricción `limpiezas_nadie_se_revisa`) está en la migración `20261219000000_propietario.sql`, aplicada en Supabase (versión `20261216190740`); sus pruebas, en `supabase/pruebas/propietario.sql`. Diseño en DISENO §4.4 y textos en TEXTOS §17.
+- [x] Cola: para el creador, las suyas van en su orden normal, con «Tuya», posición y siguiente, sin el grupo «Las tuyas». *Prueba:* «la cuenta del creador: las suyas, en su orden normal…» (`modelo.test.ts`) y «la cuenta del creador: las suyas van en su sitio…» (`pantallas.test.tsx`).
+- [x] Revisión de una suya: se avisa sin bloquear; aprobar, rechazar y «Deshacer» funcionan; sin red o en espera manda ese motivo. *Prueba:* «la cuenta del creador revisa las suyas…» (`modelo.test.ts`) y el grupo «la cuenta del creador, con una que limpió ella» (`pantallas.test.tsx`).
+- [x] Contador, subnavegación y aviso de Esta semana: cuentan todas las enviadas, con una clave propia. *Prueba:* «la cuenta del creador cuenta todas las enviadas…» y «la misma cuenta con y sin la marca…» (`contador.test.ts`) y «para la cuenta del creador pregunta como creador…» (`BarraSuperior.test.tsx`).
+- [x] Historial, en los dos idiomas y para los dos roles: «La limpió y la revisó la misma persona», por id y solo si está aprobada o rechazada. *Prueba:* «la limpió y la revisó la misma persona…» (`modelo.test.ts`) y «si la limpió y la revisó la misma persona…» (`historial.test.tsx`). El Excel no cambia: «Limpió» y «Revisó» ya salen en columnas aparte.
+- [x] Al creador no se le dice que avise al jefe ni que lo espere. *Prueba:* «la cuenta del creador no tiene que avisar al jefe…» y «enviada: solo lectura…» (`pantallas.test.tsx`).
+- [x] Los demás administradores siguen igual: las suyas, aparte, con los botones desactivados y sin contar. *Prueba:* «si la limpió el propio jefe, los botones salen desactivados…» y «las enviadas, de la más antigua a la más reciente…» (`pantallas.test.tsx`).
+- [x] Reasignar no cambia: quien rechazó una limpieza no se la puede quedar (`es_revisor`), tampoco el creador. *Prueba:* «candidatos: activos con rol limpieza o admin, sin quien la rechazó…» (`modelo.test.ts`).
+- [x] La base de datos lo permite solo a la cuenta del creador, y los demás `admin` reciben `propia`.
+
 ### Fase 7. Coches en 3D (cuando lleguen las fotos)
 - [ ] `src/limpieza/coche3d.ts`: modelo procedural con el estilo de `src/nave/armario.ts` (funciones puras y test), con ruedas.
 - [ ] Visor ligero y perezoso en la ficha del coche, con los puntos de la checklist marcados sobre el modelo.
@@ -315,7 +326,7 @@ Creado el 2026-12-08 con el visto bueno de Alberto: `.claude/agents/datos-supaba
 
 **Agentes locales en `.claude/agents/`**
 - `datos-supabase`: dueño de `supabase/migrations/`, `supabase/functions/`, `supabase/pruebas/` (salvo el paso 2.3, cedido a `ingeniero-qa`) y `src/integrations/supabase/types.ts`. Escribe migraciones nuevas con los patrones de la casa: RLS con `es_usuario()`, `es_admin()` y `en_limpieza()`, historial por trigger `SECURITY DEFINER` y buckets privados. Nunca edita migraciones aplicadas ni aplica o despliega sin confirmación. Se queda los pasos 2.1, 2.2 y 2.4.
-- `limpieza`: dueño de `src/limpieza/` y de esta ficha (los documentos de diseño, textos y 3D son de los agentes de diseño del estudio). Conoce las reglas del área (estados, martes, 90 días, nadie se aprueba a sí mismo), comprueba cada fase contra sus criterios y mantiene la ficha al día.
+- `limpieza`: dueño de `src/limpieza/` y de esta ficha (los documentos de diseño, textos y 3D son de los agentes de diseño del estudio). Conoce las reglas del área (estados, martes, 90 días, nadie se aprueba a sí mismo salvo la cuenta del creador), comprueba cada fase contra sus criterios y mantiene la ficha al día.
 
 **Skill `verdnatura-base` (`.claude/skills/verdnatura-base/SKILL.md`)**, que precargan esos agentes y el estudio carga según `docs/ESTUDIO.md`:
 - Contexto de la app sin datos confidenciales y la norma de privacidad: `privado/`, datos inventados, nada a servicios externos.

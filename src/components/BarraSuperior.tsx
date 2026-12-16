@@ -115,7 +115,8 @@ export function BarraSuperior({ menu, className }: { menu?: ReactNode; className
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const idioma = useIdioma();
-  const { id, rol } = usePerfil();
+  const yo = usePerfil();
+  const { rol } = yo;
   const [exportando, setExportando] = useState(false);
   const actual = apartadoDe(pathname);
   const nuevo = () => navigate("/articulos/nuevo");
@@ -128,7 +129,7 @@ export function BarraSuperior({ menu, className }: { menu?: ReactNode; className
   const exportarEnMenu = exportarEnMenuMovil(rol, FUNCIONES.limpieza);
   // Limpiezas por revisar: solo el administrador con Limpieza encendida (D4: las que puede revisar).
   // Se vuelve a contar en tiempo real cuando cambia la tabla limpiezas (RELEER de src/lib/tiempoReal.ts)
-  const porRevisar = usePorRevisar(id, rol === "admin" && FUNCIONES.limpieza);
+  const porRevisar = usePorRevisar(yo, rol === "admin" && FUNCIONES.limpieza);
 
   return (
     <>

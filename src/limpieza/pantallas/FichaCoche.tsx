@@ -246,9 +246,13 @@ function Ficha({ limpiezaId }: { limpiezaId: string }) {
     if (antes && antes !== l.estado && l.estado === "rechazada") {
       setTerminada(false);
       const coche = nombreEn(l.coche, idioma);
-      setAnuncio(tx(idioma, `El jefe ha devuelto ${coche}. Mira el comentario.`, `The boss sent back ${coche}. Read the comment.`));
+      setAnuncio(
+        l.revisadoPor === yo.id
+          ? tx(idioma, `Has devuelto ${coche}. Mira el comentario.`, `You sent back ${coche}. Read the comment.`)
+          : tx(idioma, `El jefe ha devuelto ${coche}. Mira el comentario.`, `The boss sent back ${coche}. Read the comment.`),
+      );
     }
-  }, [l, idioma]);
+  }, [l, idioma, yo.id]);
 
   // Si la ficha cambia de forma sola (la devuelven, o la envían desde otro móvil), lo que
   // tenía el foco desaparece: al título. Si el foco está en otro sitio, no se toca.
@@ -400,7 +404,7 @@ function Ficha({ limpiezaId }: { limpiezaId: string }) {
 
         {l.estado === "rechazada" && (
           <Banda tono="peligro" icono={CircleX} nota>
-            <p>{tx(idioma, "El jefe la ha devuelto", "The boss sent it back")}</p>
+            <p>{l.revisadoPor === yo.id ? tx(idioma, "La devolviste tú", "You sent it back") : tx(idioma, "El jefe la ha devuelto", "The boss sent it back")}</p>
             {l.comentario.trim() && <p className="font-semibold">«{l.comentario}»</p>}
           </Banda>
         )}
@@ -408,7 +412,9 @@ function Ficha({ limpiezaId }: { limpiezaId: string }) {
           <Banda tono="neutra" icono={Send}>
             <p>
               {l.limpiadoEn && `${tx(idioma, "Enviada", "Sent")} ${cuando(l.limpiadoEn, undefined, idioma)}. `}
-              {tx(idioma, "Esperando revisión del jefe.", "Waiting for the boss to check it.")}
+              {yo.propietario
+                ? tx(idioma, "Ya la puedes revisar.", "You can review it now.")
+                : tx(idioma, "Esperando revisión del jefe.", "Waiting for the boss to check it.")}
             </p>
           </Banda>
         )}
@@ -478,7 +484,7 @@ function Ficha({ limpiezaId }: { limpiezaId: string }) {
         {anuncio}
       </p>
       {l && terminada ? (
-        <Listo l={l} yo={yo.id} />
+        <Listo l={l} yo={yo} />
       ) : l && pasoAPaso ? (
         <PasoAPaso
           l={l}
@@ -489,6 +495,7 @@ function Ficha({ limpiezaId }: { limpiezaId: string }) {
           enviando={enviando}
           errorEnvio={errorEnvio}
           fotos={fotos}
+          propietario={yo.propietario}
           h1={h1}
           salida={salidaA}
           onMarcar={alMarcar}

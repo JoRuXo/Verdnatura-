@@ -11,6 +11,8 @@ type Fila = Record<string, unknown>;
 const bd = vi.hoisted(() => ({
   rol: "limpieza" as "admin" | "equipo" | "limpieza",
   yo: "p-empleado",
+  /** Quien mira es la cuenta del creador: el trigger le deja revisar las suyas. */
+  propietario: false,
   limpiezas: [] as Fila[],
   puntos: [] as Fila[],
   cochesActivos: 0,
@@ -58,7 +60,7 @@ vi.mock("@/integrations/supabase/client", () => {
     if (bd.errorRevision) return bd.errorRevision;
     if (!fila) return null;
     if (fila.estado !== "enviada") return { code: "P0001", hint: "ya_revisada", message: "Solo se puede aprobar o rechazar una limpieza enviada" };
-    if (fila.limpiado_por === bd.yo) return { code: "P0001", hint: "propia", message: "No puedes revisar una limpieza que has hecho tú" };
+    if (fila.limpiado_por === bd.yo && !bd.propietario) return { code: "P0001", hint: "propia", message: "No puedes revisar una limpieza que has hecho tú" };
     if (datos.estado === "rechazada" && !datos.comentario?.trim()) return { code: "P0001", hint: "sin_comentario", message: "Hay que escribir un comentario" };
     return null;
   };
@@ -161,7 +163,7 @@ vi.mock("@/integrations/supabase/client", () => {
   };
 });
 vi.mock("@/auth/sesion", () => ({
-  usePerfil: () => ({ id: bd.yo, nombre: "Persona de prueba", email: "prueba@example.com", rol: bd.rol as Rol, activo: true }),
+  usePerfil: () => ({ id: bd.yo, nombre: "Persona de prueba", email: "prueba@example.com", rol: bd.rol as Rol, activo: true, propietario: bd.propietario }),
 }));
 vi.mock("@/components/BarraSuperior", () => ({ BarraSuperior: () => <header>Barra</header> }));
 // `toast(…)` también se llama como función (aviso de «Aprobación cancelada»)
@@ -271,6 +273,7 @@ beforeEach(() => {
   Object.assign(bd, {
     rol: "limpieza",
     yo: "p-empleado",
+    propietario: false,
     limpiezas: [],
     puntos: PUNTOS,
     cochesActivos: 0,
@@ -542,6 +545,32 @@ describe("ficha del coche, paso a paso", () => {
     expect(await screen.findByText("¡Todo limpio!")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("link", { name: "Ver todos" }));
     await waitFor(() => expect(screen.getByTestId("ruta")).toHaveTextContent(/^\/limpieza$/));
+  });
+
+  it.each([
+    ["es", "Ya está todo", "Termina y ya la podrás revisar", "He terminado", "Ya lo puedes revisar"],
+    ["en", "All finished", "Finish, and then you can review it", "I have finished", "You can review it now"],
+  ] as const)("la cuenta del creador no tiene que avisar al jefe: la revisa ella (%s)", async (idioma, repaso, ayuda, boton, listo) => {
+    Object.assign(bd, { rol: "admin", yo: "p-creador", propietario: true });
+    act(() => cambiarIdioma(idioma));
+    fichaDe({ limpieza_resultados: TODO });
+    await titulo(repaso);
+    expect(screen.getByText(ayuda)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: boton }));
+    expect(await screen.findByText(listo)).toBeInTheDocument();
+    expect(screen.queryByText(/jefe|boss/i)).not.toBeInTheDocument();
+  });
+
+  it("la cuenta del creador: una suya devuelta dice que la devolvió ella, y un coche sin puntos no manda avisar al jefe", async () => {
+    Object.assign(bd, { rol: "admin", yo: "p-creador", propietario: true });
+    fichaDe({ ...DEVUELTA, limpiado_por: "p-creador", revisado_por: "p-creador" });
+    expect(await screen.findByText("La devolviste tú")).toBeInTheDocument();
+    expect(screen.queryByText(/jefe/i)).not.toBeInTheDocument();
+    cleanup();
+    bd.puntos = [];
+    fichaDe();
+    await titulo("Faltan los puntos");
+    expect(screen.getByText("Este coche no tiene puntos de limpieza activos. Añádelos en Gestión.")).toBeInTheDocument();
   });
 
   it("al terminar, «Ir al siguiente» abre el siguiente por hacer desde su primer paso", async () => {
@@ -1194,6 +1223,10 @@ describe("ficha del coche, paso a paso", () => {
     it("enviada: los puntos en orden, sin casillas activas, sin cámara y sin envío", async () => {
       fichaDe({ ...ENVIADA, limpieza_resultados: TODO });
       expect(await screen.findByText(/^Enviada hoy a las \d\d:\d\d\. Esperando revisión del jefe\.$/)).toBeInTheDocument();
+      cleanup();
+      Object.assign(bd, { rol: "admin", yo: "p-creador", propietario: true });
+      abrir(`/limpieza/ficha/${id(1)}`);
+      expect(await screen.findByText(/^Enviada hoy a las \d\d:\d\d\. Ya la puedes revisar\.$/)).toBeInTheDocument();
       expect(screen.getByRole("heading", { name: "Coche 1" })).toBeInTheDocument();
       const nombres = screen.getAllByRole("listitem").map((li) => li.textContent);
       expect(nombres).toEqual(["Asientos", "Volante", "Cristales"]);
@@ -1379,6 +1412,28 @@ describe("cola de revisión del jefe", () => {
     expect(await screen.findByText("Solo quedan limpiezas tuyas. Las revisa otro administrador.")).toBeInTheDocument();
   });
 
+  it("la cuenta del creador: las suyas van en su sitio, con «Tuya», y cuentan igual en la cola, la subnavegación y el aviso", async () => {
+    Object.assign(bd, { yo: "p-creador", propietario: true });
+    bd.limpiezas = [enviada(1), enviada(2, { semana: PASADA, limpiado_en: HACE_UNA_HORA, limpiado_por: "p-creador" })];
+    const { unmount } = abrir("/limpieza/revisar");
+    expect(await screen.findByRole("heading", { level: 1, name: "Por revisar (2)" })).toBeInTheDocument();
+    const [cola, ...mas] = screen.getAllByRole("list");
+    expect(mas).toEqual([]);
+    const filas = within(cola).getAllByRole("link");
+    expect(filas.map((f) => f.getAttribute("href"))).toEqual([`/limpieza/revisar/${id(2)}`, `/limpieza/revisar/${id(1)}`]);
+    expect(within(filas[0]).getByText("Tuya")).toBeInTheDocument();
+    expect(filas[0]).toHaveAccessibleName(/, 1 foto, tuya$/);
+    expect(within(filas[1]).queryByText("Tuya")).not.toBeInTheDocument();
+    expect(filas[1]).toHaveAccessibleName(/, 1 foto$/);
+    expect(screen.queryByText("Las tuyas")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Las revisa otro administrador/)).not.toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Revisar, 2 por revisar" })).toBeInTheDocument();
+    unmount();
+
+    abrir("/limpieza");
+    expect(await screen.findByText("2 limpiezas por revisar")).toBeInTheDocument();
+  });
+
   it("el empleado de limpieza no entra: vuelve a Esta semana", async () => {
     bd.rol = "limpieza";
     bd.yo = "p-empleado";
@@ -1560,6 +1615,91 @@ describe("revisión de un coche", () => {
     }
     // Y sin posición «n de m»: no está en la cola de las que puede revisar
     expect(screen.queryByText(/^\d+ de \d+$/)).not.toBeInTheDocument();
+  });
+
+  describe("la cuenta del creador, con una que limpió ella", () => {
+    const AVISO = "La limpiaste tú. Al revisarla, el historial dirá que la limpió y la revisó la misma persona.";
+    const abrirSuya = async () => {
+      abrir(`/limpieza/revisar/${id(2)}`);
+      await screen.findByRole("heading", { level: 1, name: "Coche 2" });
+    };
+    beforeEach(() => {
+      Object.assign(bd, { yo: "p-creador", propietario: true });
+      bd.limpiezas = [enviada(1), enviada(2, { limpiado_por: "p-creador" }), enviada(3)];
+    });
+
+    it("se avisa a la vista y en los botones, que siguen activos, y tiene su posición", async () => {
+      await abrirSuya();
+      expect(screen.getByText(AVISO)).toBeVisible();
+      for (const boton of [aprobar(), rechazar()]) {
+        expect(boton).toBeEnabled();
+        expect(boton).toHaveAccessibleDescription(AVISO);
+      }
+      expect(await screen.findByText("2 de 3")).toBeInTheDocument();
+    });
+
+    it("en una de otra persona no sale el aviso", async () => {
+      abrir(`/limpieza/revisar/${id(1)}`);
+      await screen.findByRole("heading", { level: 1, name: "Coche 1" });
+      expect(aprobar()).toBeEnabled();
+      expect(aprobar()).not.toHaveAccessibleDescription();
+      expect(screen.queryByText(/La limpiaste tú/)).not.toBeInTheDocument();
+    });
+
+    it("sin conexión: manda el motivo de la red, y el aviso vuelve con ella", async () => {
+      await abrirSuya();
+      const red = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+      try {
+        act(() => void window.dispatchEvent(new Event("offline")));
+        expect(aprobar()).toBeDisabled();
+        expect(aprobar()).toHaveAccessibleDescription("Sin conexión. Podrás revisarla cuando vuelva la red.");
+        expect(screen.queryByText(AVISO)).not.toBeInTheDocument();
+      } finally {
+        red.mockRestore();
+        act(() => void window.dispatchEvent(new Event("online")));
+      }
+      expect(await screen.findByText(AVISO)).toBeVisible();
+      expect(aprobar()).toBeEnabled();
+    });
+
+    it("aprobar: se escribe con su cuenta y pasa a la siguiente", async () => {
+      ESPERA_APROBAR.ms = 200;
+      await abrirSuya();
+      await screen.findByText("2 de 3");
+      fireEvent.click(aprobar());
+      await waitFor(() => expect(screen.getByTestId("ruta")).toHaveTextContent(`/limpieza/revisar/${id(3)}`));
+      await waitFor(() => expect(bd.limpiezas[1]).toMatchObject({ estado: "aprobada", limpiado_por: "p-creador", revisado_por: "p-creador" }), { timeout: 3000 });
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it("«Deshacer»: no se escribe nada y vuelve a ese coche, con los botones activos", async () => {
+      await abrirSuya();
+      await screen.findByText("2 de 3");
+      fireEvent.click(aprobar());
+      await waitFor(() => expect(screen.getByTestId("ruta")).not.toHaveTextContent(id(2)));
+      const { action } = toast.success.mock.calls[0][1] as { action: { onClick: () => void } };
+      act(() => action.onClick());
+      expect(await screen.findByRole("heading", { level: 1, name: "Coche 2" })).toBeInTheDocument();
+      expect(await screen.findByText(AVISO)).toBeVisible();
+      expect(aprobar()).toBeEnabled();
+      expect(bd.limpiezas[1].estado).toBe("enviada");
+      expect(bd.escrituras).toEqual([]);
+    });
+
+    it("rechazar: pide el comentario y no habla del empleado: la corrige la misma persona", async () => {
+      await abrirSuya();
+      await screen.findByText("2 de 3");
+      fireEvent.click(rechazar());
+      const dialogo = await screen.findByRole("dialog", { name: "Rechazar la limpieza de Coche 2" });
+      expect(dialogo).toHaveAccessibleDescription("Verás este comentario al abrir el coche, y podrás corregir la limpieza y volver a enviarla.");
+      const confirmar = within(dialogo).getByRole("button", { name: "Rechazar" });
+      expect(confirmar).toBeDisabled();
+      fireEvent.change(within(dialogo).getByLabelText("Qué hay que corregir"), { target: { value: "Repasar el volante" } });
+      fireEvent.click(confirmar);
+      await waitFor(() => expect(screen.getByTestId("ruta")).toHaveTextContent(`/limpieza/revisar/${id(3)}`));
+      expect(bd.limpiezas[1]).toMatchObject({ estado: "rechazada", revisado_por: "p-creador", comentario: "Repasar el volante" });
+      expect(toast.success).toHaveBeenCalledWith("Coche 2 devuelto. Lo puedes corregir en Esta semana.", expect.anything());
+    });
   });
 
   it("la foto grande se abre en el visor: «Foto 1 de 2», flechas del teclado y foco de vuelta al cerrar", async () => {

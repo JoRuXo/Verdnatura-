@@ -27,7 +27,7 @@ import { PantallaEntrada } from "./PantallaEntrada";
 import { CLAVE_SESION, ESPERA_SESION, ProveedorSesion, useSesion } from "./sesion";
 
 const SESION = { user: { id: "p-1", email: "prueba@example.com" } };
-const PERFIL = { data: { id: "p-1", nombre: "Persona de prueba", email: "prueba@example.com", rol: "admin", activo: true }, error: null };
+const PERFIL = { data: { id: "p-1", nombre: "Persona de prueba", email: "prueba@example.com", rol: "admin", activo: true, propietario: false }, error: null };
 const SIN_RED = { data: null, error: { message: "TypeError: Failed to fetch", code: "" } };
 
 function Puerta() {

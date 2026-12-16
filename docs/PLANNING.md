@@ -21,6 +21,25 @@ Los martes, el empleado de limpieza limpia los coches eléctricos y lo demuestra
 
 Datos que se deciden al ver los coches (no bloquean): número y nombres de los coches, puntos de la checklist y qué puntos piden foto. Se cargan desde la pantalla de Gestión.
 
+### Ronda 2: un chat por fase (decidido por Alberto, 2026-12-16)
+Las mejoras 6 a 12 y lo que ha añadido Alberto, en fases pequeñas. Cada fase se hace, se publica y se cierra en su propio chat; el siguiente empieza leyendo esta sección.
+
+| Fase | Qué | Depende de | Estado |
+|---|---|---|---|
+| R1 | Segundo tractor verde y notas de los coches solo para el jefe (mejora 6) | Nada. Va antes de crear la cuenta real del rol «Limpieza» | En curso |
+| R2 | Cuenta del creador: protegida y con todos los permisos | Nada | Por empezar |
+| R3 | Orden en una sola operación y tiempo real de coches y puntos (mejoras 8 y 7) | R1: el tiempo real envía la fila entera del coche, notas incluidas | Por empezar |
+| R4 | Móvil: lo que falle en la prueba real, `viewport-fit=cover`, «No hay conexión» en la revisión (12) y fotos en cola (11) | Que Alberto pruebe la app en un móvil | Por empezar |
+| R5 | Abrir la app sin nada de red (service worker) | R4 | Por empezar |
+| R6 | Vehículos en 3D (mejora 9; es la fase 7 de la ficha) | Fotos de la carretilla | Por empezar |
+| R7 | Aviso de fotos dudosas con IA local (mejora 10) | Fotos reales, y que Alberto confirme que la quiere | Por empezar |
+
+**Decisiones (2026-12-16)**
+- Hay dos tractores verdes iguales: «Tractor verde 1» (el que ya estaba) y «Tractor verde 2», con el mismo dibujo y los mismos puntos.
+- Elegir qué puntos piden foto ya existe: Limpieza > Gestión > Puntos de limpieza > «Pide foto». En un punto común, el cambio afecta a todos los vehículos.
+- R2, cuenta del creador: una sola cuenta con la marca `propietario` en `perfiles`, puesta desde Supabase (ni el correo ni el id van al repo). Ningún administrador puede quitarle el acceso, cambiarle el rol, borrarla ni ponerle otra contraseña (trigger en `perfiles` y función `usuarios`, que hay que desplegar). Puede aprobar y rechazar sus propias limpiezas: cambian `limpieza_reglas()`, la restricción `limpiezas_nadie_se_revisa`, `esPropia` y `estadoRevision` en `modelo.ts` y el contador. El historial enseña que la limpió y la revisó la misma persona. Los demás administradores siguen sin poder aprobar las suyas, y para todos siguen las reglas que protegen los datos (una aprobada no cambia; no se envía nada incompleto).
+- R3, trampa: la ficha de un coche se abre con una copia fija de sus datos. Si otro administrador cambia ese coche mientras tanto, al guardar se pisan su nombre, alias y dibujo (las notas no: desde R1, si no se han tocado, no se envían). El formulario de un punto se rellena otra vez si cambia la lista elegida: un aviso de otro móvil no puede borrar lo que se está escribiendo.
+
 ### Estado a 2026-12-15: Limpieza publicada
 **Hecho.** Fases 1 a 6 cerradas con `revisor`. Limpieza está encendida (`FUNCIONES.limpieza = true`) y publicada en Vercel (commit `2706ad1`). En Supabase están aplicadas las tres migraciones de Limpieza y cargados los 5 vehículos con sus puntos: 38 comprobaciones y 13 fotos cada martes (lista en `privado/lista-coches.md`). Verificado con 379 pruebas y un recorrido de 11 pasos con los cuatro roles en una copia local con las migraciones reales. **No** se ha probado aún con una sesión real ni con la cámara de un móvil.
 

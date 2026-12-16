@@ -278,7 +278,6 @@ export type Database = {
           ilustracion: string | null
           nombre: string
           nombre_en: string
-          notas: string
           orden: number
           updated_at: string
         }
@@ -290,7 +289,6 @@ export type Database = {
           ilustracion?: string | null
           nombre: string
           nombre_en?: string
-          notas?: string
           orden?: number
           updated_at?: string
         }
@@ -302,11 +300,39 @@ export type Database = {
           ilustracion?: string | null
           nombre?: string
           nombre_en?: string
-          notas?: string
           orden?: number
           updated_at?: string
         }
         Relationships: []
+      }
+      coches_notas: {
+        Row: {
+          coche_id: string
+          created_at: string
+          notas: string
+          updated_at: string
+        }
+        Insert: {
+          coche_id: string
+          created_at?: string
+          notas?: string
+          updated_at?: string
+        }
+        Update: {
+          coche_id?: string
+          created_at?: string
+          notas?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "coches_notas_coche_id_fkey"
+            columns: ["coche_id"]
+            isOneToOne: true
+            referencedRelation: "coches"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       limpieza_puntos: {
         Row: {
@@ -493,6 +519,18 @@ export type Database = {
       es_admin: { Args: never; Returns: boolean }
       es_usuario: { Args: never; Returns: boolean }
       fotos_caducadas: { Args: never; Returns: string[] }
+      guardar_coche: {
+        Args: {
+          p_alias: string
+          p_id: string | null
+          p_ilustracion: string | null
+          p_nombre: string
+          p_nombre_en: string
+          p_notas: string | null
+          p_orden?: number | null
+        }
+        Returns: string
+      }
       latido: { Args: never; Returns: string }
       preparar_semana: { Args: never; Returns: number }
       puede_borrar_foto_limpieza: { Args: { p_ruta: string }; Returns: boolean }

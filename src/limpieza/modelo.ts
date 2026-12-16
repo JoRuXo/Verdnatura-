@@ -66,8 +66,8 @@ export type Limpieza = {
 };
 
 /**
- * Columnas de un coche fuera de Gestión. Sin `notas`: son del jefe y no tienen que viajar
- * al móvil del empleado. Se piden una a una, nunca `coches(*)`.
+ * Columnas de un coche fuera de Gestión. Se piden una a una, nunca `coches(*)`. Las notas
+ * no están en `coches`: van en `coches_notas`, que solo lee el administrador, en Gestión.
  */
 export const COLUMNAS_COCHE = "id, nombre, nombre_en, ilustracion, alias, orden, activo";
 export type FilaCoche = Pick<Tables<"coches">, "id" | "nombre" | "nombre_en" | "ilustracion" | "alias" | "orden" | "activo">;

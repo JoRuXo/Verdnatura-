@@ -209,7 +209,7 @@ SELECT public.t_exigir('D2 permisos de las columnas nuevas',
 -- Esperado: el alta sin los campos nuevos funciona y quedan '' y NULL.
 SELECT public.t_como(public.t_id('a1'));
 SELECT public.t_ok('D3 alta de coche sin los campos nuevos',
-  format('INSERT INTO public.coches (id, nombre, alias, notas, orden) VALUES (%L, %L, %L, %L, 900)', public.t_id('c1'), 'Coche prueba dibujos 1', '', ''));
+  format('INSERT INTO public.coches (id, nombre, alias, orden) VALUES (%L, %L, %L, 900)', public.t_id('c1'), 'Coche prueba dibujos 1', ''));
 SELECT public.t_ok('D3 alta de punto sin los campos nuevos',
   format('INSERT INTO public.limpieza_puntos (id, coche_id, nombre, pide_foto, orden) VALUES (%L, %L, %L, false, 900)', public.t_id('p1'), public.t_id('c1'), 'Punto prueba dibujos 1'));
 SELECT public.t_ver('D3 el coche queda sin traducir y sin dibujo',
@@ -248,7 +248,7 @@ SELECT public.t_ver('D4 el punto queda como se guardó',
 -- Criterio D5: editar desde la app publicada no borra lo que ya se rellenó.
 -- Esperado: tras cambiar solo los campos de siempre, los nuevos siguen igual.
 SELECT public.t_ok('D5 editar el coche como la app publicada',
-  format('UPDATE public.coches SET nombre = %L, alias = %L, notas = %L WHERE id = %L', 'Coche prueba dibujos 2 editado', '', '', public.t_id('c2')));
+  format('UPDATE public.coches SET nombre = %L, alias = %L WHERE id = %L', 'Coche prueba dibujos 2 editado', '', public.t_id('c2')));
 SELECT public.t_ok('D5 editar el punto como la app publicada',
   format('UPDATE public.limpieza_puntos SET nombre = %L, pide_foto = true WHERE id = %L', 'Punto prueba dibujos 2 editado', public.t_id('p2')));
 SELECT public.t_ver('D5 el coche conserva nombre en inglés y dibujo',

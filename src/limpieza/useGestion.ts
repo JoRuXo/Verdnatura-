@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import type { Tables } from "@/integrations/supabase/types";
-import { cocheDeFila, codigoDeError, ErrorLimpieza, MENSAJES, puntoDeFila, semanaActual, type Coche, type Punto } from "./modelo";
+import { cocheDeFila, codigoDeError, ErrorLimpieza, MENSAJES, puntoDeFila, semanaActual, type Coche, type FilaCoche, type Punto } from "./modelo";
 
 // Datos de Gestión (solo admin): coches y puntos de la lista de limpieza.
 // Archivo propio de la fase 5 (paso 5.2): no toca modelo.ts ni useLimpieza.ts.
@@ -21,7 +20,8 @@ const claveGestion = (semana: string) => [...CLAVE_GESTION, semana] as const;
 /** El coche con sus notas (el `Coche` de modelo.ts no las lleva: no se ven fuera de Gestión). */
 export type CocheGestion = Coche & { notas: string };
 
-export const cocheGestionDeFila = (f: Tables<"coches">): CocheGestion => ({ ...cocheDeFila(f), notas: f.notas });
+/** Las notas vienen de su propia tabla, `coches_notas`, que solo lee y escribe el administrador. */
+const cocheGestionDeFila = (f: FilaCoche, notas: string): CocheGestion => ({ ...cocheDeFila(f), notas });
 
 export type DatosGestion = {
   coches: CocheGestion[];
@@ -78,18 +78,23 @@ export const siguienteOrden = (lista: { orden: number }[]) => (lista.length ? Ma
 // ---------------------------------------------------------------------------
 
 async function leerGestion(): Promise<DatosGestion> {
-  const [coches, puntos, abiertas] = await Promise.all([
+  const [coches, notas, puntos, abiertas] = await Promise.all([
     supabase.from("coches").select("*"),
+    supabase.from("coches_notas").select("coche_id, notas"),
     supabase.from("limpieza_puntos").select("*"),
     supabase.from("limpiezas").select("coche_id").in("estado", ["pendiente", "rechazada"]),
   ]);
   if (coches.error) throw coches.error;
+  // Sin las notas no se enseña nada: saldrían vacías y, al escribir una, se perderían las de verdad sin haberlas visto
+  if (notas.error) throw notas.error;
   if (puntos.error) throw puntos.error;
   if (abiertas.error) throw abiertas.error;
+  const notasDe = new Map((notas.data ?? []).map((n) => [n.coche_id, n.notas]));
   const limpiezasAbiertas = new Map<string, number>();
   for (const { coche_id } of abiertas.data ?? []) limpiezasAbiertas.set(coche_id, (limpiezasAbiertas.get(coche_id) ?? 0) + 1);
   return {
-    coches: (coches.data ?? []).map(cocheGestionDeFila).sort(porOrden),
+    // Un coche sin fila en coches_notas es un coche sin notas
+    coches: (coches.data ?? []).map((f) => cocheGestionDeFila(f, notasDe.get(f.id) ?? "")).sort(porOrden),
     puntos: (puntos.data ?? []).map(puntoDeFila).sort(porOrden),
     limpiezasAbiertas,
   };
@@ -136,31 +141,59 @@ function primera<T>(r: { data: T[] | null; error: unknown }): T {
 
 export type DatosCoche = Pick<CocheGestion, "nombre" | "nombreEn" | "ilustracion" | "alias" | "notas">;
 
-// Sin dibujo (o sin zona, en un punto) es null: la base de datos no admite ""
-const filaCoche = (d: DatosCoche) => ({
+const sinEspacios = (d: DatosCoche): DatosCoche => ({
   nombre: d.nombre.trim(),
-  nombre_en: d.nombreEn.trim(),
+  nombreEn: d.nombreEn.trim(),
   ilustracion: d.ilustracion,
   alias: d.alias.trim(),
   notas: d.notas.trim(),
 });
 
+/**
+ * guardar_coche() guarda el coche y sus notas en una sola operación: o todo o nada.
+ * `id` null es un alta. Solo devuelve el id, así que lo que se enseña es lo enviado.
+ * Sin dibujo es null: la base de datos no admite "". Con las notas, null es no tocarlas y "" es vaciarlas.
+ */
+async function guardarCoche(id: string | null, d: Omit<DatosCoche, "notas"> & { notas: string | null }, orden?: number): Promise<string> {
+  const { data, error } = await supabase.rpc("guardar_coche", {
+    p_id: id,
+    p_nombre: d.nombre,
+    p_nombre_en: d.nombreEn,
+    p_ilustracion: d.ilustracion,
+    p_alias: d.alias,
+    p_notas: d.notas,
+    p_orden: orden,
+  });
+  if (error) throw error;
+  return data;
+}
+
 export async function crearCoche(d: DatosCoche, orden: number): Promise<CocheGestion> {
-  return cocheGestionDeFila(primera(await supabase.from("coches").insert({ ...filaCoche(d), orden }).select("*")));
+  const datos = sinEspacios(d);
+  return { ...datos, id: await guardarCoche(null, datos, orden), orden, activo: true };
 }
 
-export async function editarCoche(id: string, d: DatosCoche): Promise<CocheGestion> {
-  return cocheGestionDeFila(primera(await supabase.from("coches").update(filaCoche(d)).eq("id", id).select("*")));
+/**
+ * Al editar no cambian ni el orden ni si está de baja: se quedan los del coche que se tenía.
+ * Las notas solo se mandan si han cambiado respecto a `coche`, el que se abrió: así no se
+ * pisan las que otro administrador haya guardado entre medias.
+ */
+export async function editarCoche(coche: CocheGestion, d: DatosCoche): Promise<CocheGestion> {
+  const datos = sinEspacios(d);
+  const mismasNotas = datos.notas === coche.notas.trim();
+  await guardarCoche(coche.id, { ...datos, notas: mismasNotas ? null : datos.notas });
+  return { ...coche, ...datos, notas: mismasNotas ? coche.notas : datos.notas };
 }
 
-/** Dar de baja (activo = false) o volver a dar de alta. No se borra nada: el historial se conserva. */
-export async function cambiarActivoCoche(id: string, activo: boolean, orden?: number): Promise<CocheGestion> {
+/** Dar de baja (activo = false) o volver a dar de alta. No se borra nada: el historial y las notas se conservan. */
+export async function cambiarActivoCoche(coche: CocheGestion, activo: boolean, orden?: number): Promise<CocheGestion> {
   const cambios = orden === undefined ? { activo } : { activo, orden };
-  return cocheGestionDeFila(primera(await supabase.from("coches").update(cambios).eq("id", id).select("*")));
+  return cocheGestionDeFila(primera(await supabase.from("coches").update(cambios).eq("id", coche.id).select("*")), coche.notas);
 }
 
 export type DatosPunto = Pick<Punto, "nombre" | "nombreEn" | "zona" | "pideFoto">;
 
+// Sin zona es null: la base de datos no admite ""
 const filaPunto = (d: DatosPunto) => ({ nombre: d.nombre.trim(), nombre_en: d.nombreEn.trim(), zona: d.zona, pide_foto: d.pideFoto });
 
 /** `cocheId` null: común a todos los coches. */

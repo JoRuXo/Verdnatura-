@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
@@ -187,6 +187,18 @@ beforeAll(() => {
 });
 
 // --- Datos inventados -------------------------------------------------------
+// Siempre martes a media mañana: de miércoles a domingo lo pendiente saldría «Retrasado».
+// Es el reloj de verdad, desplazado: sigue corriendo igual y no toca los temporizadores.
+const RelojReal = Date;
+const desfase = RelojReal.parse("2026-12-15T09:00:00Z") - RelojReal.now();
+class RelojEnMartes extends RelojReal {
+  constructor(...args: unknown[]) {
+    super(...((args.length ? args : [RelojReal.now() + desfase]) as [number]));
+  }
+  static now = () => RelojReal.now() + desfase;
+}
+globalThis.Date = RelojEnMartes as DateConstructor;
+afterAll(() => void (globalThis.Date = RelojReal));
 const ESTA = semanaActual();
 const PASADA = (() => {
   const d = new Date(`${ESTA}T12:00:00Z`);
@@ -194,7 +206,7 @@ const PASADA = (() => {
   return semanaDe(d.toISOString().slice(0, 10));
 })();
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
-const coche = (n: number, activo = true) => ({ id: `c-${n}`, nombre: `Coche ${n}`, nombre_en: "", ilustracion: null, alias: "", notas: "", orden: n, activo, created_at: "", updated_at: "" });
+const coche = (n: number, activo = true) => ({ id: `c-${n}`, nombre: `Coche ${n}`, nombre_en: "", ilustracion: null, alias: "", orden: n, activo, created_at: "", updated_at: "" });
 const limpieza = (n: number, o: Fila = {}): Fila => ({
   id: id(n),
   coche_id: `c-${n}`,
@@ -293,6 +305,10 @@ afterEach(() => {
   act(() => bd.alCambiarSesion?.("SIGNED_OUT"));
   act(() => cambiarIdioma("es"));
   ESPERA_APROBAR.ms = 5000;
+});
+// En cualquier prueba de este archivo: con el rol limpieza, ninguna pantalla pide las notas de los coches
+afterEach(() => {
+  if (bd.rol === "limpieza") expect(bd.columnas.filter((c) => c.includes("notas"))).toEqual([]);
 });
 
 // ---------------------------------------------------------------------------
@@ -1035,6 +1051,8 @@ describe("ficha del coche, paso a paso", () => {
     const deCoches = bd.columnas.filter((c) => c.includes("coches("));
     expect(deCoches.length).toBeGreaterThan(0);
     for (const c of deCoches) expect(c).not.toMatch(/notas|coches\(\*\)/);
+    // Tampoco la tabla donde están, coches_notas
+    for (const c of bd.columnas) expect(c).not.toContain("notas");
   });
 
   it("«Escuchar» lee el paso con la voz de cada idioma; si el navegador no sabe hablar, no sale", async () => {

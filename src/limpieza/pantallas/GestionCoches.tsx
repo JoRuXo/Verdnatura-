@@ -105,7 +105,7 @@ function DialogoCoche({
     setGuardando(true);
     try {
       const datos = { nombre, nombreEn, ilustracion, alias, notas };
-      const guardado = coche ? await editarCoche(coche.id, datos) : await crearCoche(datos, orden);
+      const guardado = coche ? await editarCoche(coche, datos) : await crearCoche(datos, orden);
       await onGuardado(guardado, !coche);
       onCerrar();
     } catch (e) {
@@ -350,7 +350,7 @@ export function GestionCoches({ datos, enLinea, anunciar }: { datos: DatosGestio
     setError(null);
     try {
       // Vuelve al final de la lista
-      const nuevo = await cambiarActivoCoche(c.id, true, siguienteOrden(activos));
+      const nuevo = await cambiarActivoCoche(c, true, siguienteOrden(activos));
       await cache.poner(conCoche(nuevo));
       enfocar(opciones(c.id));
       toast.success(`${c.nombre} vuelve a salir en Esta semana`);
@@ -365,7 +365,7 @@ export function GestionCoches({ datos, enLinea, anunciar }: { datos: DatosGestio
   const confirmarBaja = async () => {
     const c = baja.coche;
     if (!c) return;
-    const nuevo = await cambiarActivoCoche(c.id, false);
+    const nuevo = await cambiarActivoCoche(c, false);
     await cache.poner(conCoche(nuevo));
     toast.success(`${c.nombre} dado de baja`);
     void cache.releer();

@@ -137,7 +137,7 @@ const DEL_MES_ANTERIOR = [1, 2, 3, 4, 5, 6].map(semanaMenos).find((s) => !s.star
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 /** Los filtros de la dirección solo aceptan uuid, como la base de datos. */
 const idCoche = (n: number) => `00000000-0000-4000-9000-${String(n).padStart(12, "0")}`;
-const coche = (n: number, activo = true) => ({ id: idCoche(n), nombre: `Coche ${n}`, nombre_en: n === 2 ? "" : `Vehicle ${n}`, ilustracion: null, alias: "", notas: "", orden: n, activo, created_at: "", updated_at: "" });
+const coche = (n: number, activo = true) => ({ id: idCoche(n), nombre: `Coche ${n}`, nombre_en: n === 2 ? "" : `Vehicle ${n}`, ilustracion: null, alias: "", orden: n, activo, created_at: "", updated_at: "" });
 const limpieza = (n: number, o: Fila = {}): Fila => ({
   id: id(n),
   coche_id: idCoche(n),
@@ -242,6 +242,7 @@ beforeEach(() => {
     errorReasignar: null,
     tope: 1000,
     lecturas: [],
+    columnas: [],
     rpc: [],
   });
   toast.success.mockClear();
@@ -253,6 +254,11 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   act(() => cambiarIdioma("es"));
+});
+// En cualquier prueba de este archivo: ni el historial ni el informe piden las notas de los coches
+afterEach(() => {
+  expect(bd.lecturas).not.toContain("coches_notas");
+  expect(bd.columnas.filter((c) => c.includes("notas"))).toEqual([]);
 });
 
 // ---------------------------------------------------------------------------

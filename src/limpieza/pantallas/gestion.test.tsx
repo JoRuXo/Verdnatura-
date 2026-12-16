@@ -12,6 +12,8 @@ const bd = vi.hoisted(() => ({
   rol: "admin" as "admin" | "equipo" | "limpieza",
   tablas: { coches: [] as Fila[], limpieza_puntos: [] as Fila[], limpiezas: [] as Fila[] } as Record<string, Fila[]>,
   errorLectura: null as unknown,
+  /** Falla solo la lectura de coches_notas. */
+  errorNotas: null as unknown,
   errorEscritura: null as unknown,
   /** Falla solo la escritura de estas filas (un orden guardado a medias). */
   fallan: [] as string[],
@@ -33,13 +35,14 @@ vi.mock("@/integrations/supabase/client", () => {
     if (q.op === "select") {
       bd.lecturas.push(q.tabla);
       if (bd.errorLectura) return { data: null, error: bd.errorLectura };
+      if (bd.errorNotas && q.tabla === "coches_notas") return { data: null, error: bd.errorNotas };
       return { data: structuredClone(tabla.filter((f) => cumple(f, q.filtros))), error: null };
     }
     bd.escrituras.push({ tabla: q.tabla, op: q.op, datos: q.datos, filtros: q.filtros.map(([, c, v]) => `${c}=${String(v)}`) });
     if (bd.errorEscritura) return { data: null, error: bd.errorEscritura };
     if (q.filtros.some(([, c, v]) => c === "id" && bd.fallan.includes(String(v)))) return { data: null, error: { message: "fallo", code: "500" } };
     if (q.op === "insert") {
-      const fila = { id: `nuevo-${tabla.length + 1}`, alias: "", notas: "", coche_id: null, pide_foto: false, activo: true, created_at: "", updated_at: "", ...q.datos };
+      const fila = { id: `nuevo-${tabla.length + 1}`, alias: "", coche_id: null, pide_foto: false, activo: true, created_at: "", updated_at: "", ...q.datos };
       tabla.push(fila);
       return { data: [structuredClone(fila)], error: null };
     }
@@ -64,10 +67,35 @@ vi.mock("@/integrations/supabase/client", () => {
     return b;
   };
 
+  // guardar_coche() de la migración 20261218000000: el coche y sus notas, y devuelve solo el id.
+  // Con p_notas null no toca las notas ni crea su fila; con "" las vacía.
+  // Se apunta también en `escrituras`: «no ha escrito nada» la incluye.
+  const guardarCoche = (args: Record<string, unknown>): unknown => {
+    bd.escrituras.push({ tabla: "guardar_coche", op: "rpc", datos: args, filtros: [] });
+    if (bd.errorEscritura) return { data: null, error: bd.errorEscritura };
+    const { coches, coches_notas } = bd.tablas;
+    const datos = { nombre: args.p_nombre, nombre_en: args.p_nombre_en, ilustracion: args.p_ilustracion, alias: args.p_alias };
+    let fila = coches.find((c) => c.id === args.p_id);
+    if (fila) Object.assign(fila, datos);
+    else if (args.p_id !== null) return { data: null, error: { code: "P0001", hint: "sin_permiso", message: "Ese coche no existe o no lo puedes cambiar" } };
+    else coches.push((fila = { ...datos, id: `nuevo-${coches.length + 1}`, orden: args.p_orden ?? 0, activo: true, created_at: "", updated_at: "" }));
+    if (args.p_notas !== null) {
+      const notas = coches_notas.find((n) => n.coche_id === fila.id);
+      if (notas) notas.notas = args.p_notas;
+      else coches_notas.push({ coche_id: fila.id, notas: args.p_notas });
+    }
+    const respuesta = { data: fila.id, error: null };
+    if (bd.pausar) return new Promise((r) => bd.liberar.push(() => r(respuesta)));
+    return respuesta;
+  };
+
   return {
     supabase: {
       from: consulta,
-      rpc: async (nombre: string) => (bd.rpc.push(nombre), { data: 1, error: null }),
+      rpc: async (nombre: string, args?: Record<string, unknown>) => {
+        bd.rpc.push(nombre);
+        return nombre === "guardar_coche" ? guardarCoche(args ?? {}) : { data: 1, error: null };
+      },
       auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }) },
     },
   };
@@ -101,7 +129,6 @@ const coche = (n: number, o: Fila = {}): Fila => ({
   nombre_en: "",
   ilustracion: null,
   alias: "",
-  notas: "",
   orden: n,
   activo: true,
   created_at: "",
@@ -166,8 +193,9 @@ const elegir = async (etiqueta: string, texto: string) => {
 beforeEach(() => {
   Object.assign(bd, {
     rol: "admin",
-    tablas: { coches: [coche(2), coche(1, { alias: "C-01" }), coche(3), coche(6, { activo: false })], limpieza_puntos: [], limpiezas: [] },
+    tablas: { coches: [coche(2), coche(1, { alias: "C-01" }), coche(3), coche(6, { activo: false })], coches_notas: [], limpieza_puntos: [], limpiezas: [] },
     errorLectura: null,
+    errorNotas: null,
     errorEscritura: null,
     fallan: [],
     pausar: false,
@@ -254,12 +282,21 @@ describe("coches", () => {
 
     fireEvent.change(within(dialogo).getByLabelText("Nombre"), { target: { value: "  Coche 4 " } });
     fireEvent.change(within(dialogo).getByLabelText("Alias (opcional)"), { target: { value: "C-04" } });
+    fireEvent.change(within(dialogo).getByLabelText("Notas (opcional)"), { target: { value: " Se carga por la noche " } });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Añadir coche" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(bd.escrituras).toContainEqual({ tabla: "coches", op: "insert", datos: { nombre: "Coche 4", nombre_en: "", ilustracion: null, alias: "C-04", notas: "", orden: 4 }, filtros: [] });
+    // El coche y sus notas, en una sola escritura
+    expect(bd.escrituras).toEqual([
+      {
+        tabla: "guardar_coche",
+        op: "rpc",
+        datos: { p_id: null, p_nombre: "Coche 4", p_nombre_en: "", p_ilustracion: null, p_alias: "C-04", p_notas: "Se carga por la noche", p_orden: 4 },
+        filtros: [],
+      },
+    ]);
     expect(toast.success).toHaveBeenCalledWith("Coche 4 añadido");
-    expect(bd.rpc).toEqual(["preparar_semana"]);
+    expect(bd.rpc).toEqual(["guardar_coche", "preparar_semana"]);
     expect(filas()).toEqual(["Coche 1", "Coche 2", "Coche 3", "Coche 4"]);
     await waitFor(() => expect(screen.getByRole("button", { name: "Añadir coche" })).toHaveFocus());
   });
@@ -309,7 +346,7 @@ describe("coches", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     await act(async () => bd.liberar.splice(0).forEach((f) => f()));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(bd.escrituras.filter((e) => e.op === "update")).toHaveLength(1);
+    expect(bd.escrituras.filter((e) => e.tabla === "guardar_coche")).toHaveLength(1);
   });
 
   it("editar guarda nombre, alias y notas, y el foco vuelve al menú de la fila", async () => {
@@ -322,16 +359,66 @@ describe("coches", () => {
     fireEvent.change(within(dialogo).getByLabelText("Notas (opcional)"), { target: { value: "Rueda trasera floja" } });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Guardar cambios" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(bd.escrituras).toContainEqual({
-      tabla: "coches",
-      op: "update",
-      datos: { nombre: "Coche uno", nombre_en: "", ilustracion: null, alias: "C-01", notas: "Rueda trasera floja" },
-      filtros: ["id=c-1"],
-    });
+    // Sin orden: al editar no se toca
+    expect(bd.escrituras).toEqual([
+      {
+        tabla: "guardar_coche",
+        op: "rpc",
+        datos: { p_id: "c-1", p_nombre: "Coche uno", p_nombre_en: "", p_ilustracion: null, p_alias: "C-01", p_notas: "Rueda trasera floja" },
+        filtros: [],
+      },
+    ]);
     expect(toast.success).toHaveBeenCalledWith("Cambios guardados");
-    expect(bd.rpc).toEqual([]);
+    expect(bd.rpc).toEqual(["guardar_coche"]);
+    expect(filas()).toEqual(["Coche uno", "Coche 2", "Coche 3"]);
     await waitFor(() => expect(screen.getByRole("button", { name: "Opciones de Coche uno" })).toHaveFocus());
     expect(menu.isConnected).toBe(true);
+  });
+
+  it("editar solo el alias manda las notas a null y no pisa la que otro administrador ha cambiado entre medias", async () => {
+    // Con espacios de sobra: no cuentan como un cambio
+    bd.tablas.coches_notas = [{ coche_id: "c-1", notas: " Rueda trasera floja " }];
+    abrir();
+    await screen.findByText("Coche 1");
+    await opcion("Coche 1", "Editar");
+    const dialogo = await screen.findByRole("dialog", { name: "Editar Coche 1" });
+    // El otro administrador guarda con el diálogo ya abierto
+    bd.tablas.coches_notas[0].notas = "Rueda cambiada";
+    fireEvent.change(within(dialogo).getByLabelText("Alias (opcional)"), { target: { value: "C-01b" } });
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(bd.escrituras).toHaveLength(1);
+    expect(bd.escrituras[0].datos).toMatchObject({ p_id: "c-1", p_alias: "C-01b", p_notas: null });
+    expect(bd.tablas.coches_notas).toEqual([{ coche_id: "c-1", notas: "Rueda cambiada" }]);
+  });
+
+  it("editar el alias de un coche sin notas no le crea una fila en coches_notas", async () => {
+    abrir();
+    await screen.findByText("Coche 2");
+    await opcion("Coche 2", "Editar");
+    const dialogo = await screen.findByRole("dialog", { name: "Editar Coche 2" });
+    fireEvent.change(within(dialogo).getByLabelText("Alias (opcional)"), { target: { value: "C-02" } });
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(bd.escrituras[0].datos).toMatchObject({ p_alias: "C-02", p_notas: null });
+    expect(bd.tablas.coches_notas).toEqual([]);
+  });
+
+  it.each([
+    ["cambiar la nota la manda, sin espacios de sobra", " Rueda cambiada ", "Rueda cambiada"],
+    ["vaciar la nota manda \"\", no null", "", ""],
+  ])("%s", async (_caso, escrito, guardado) => {
+    bd.tablas.coches_notas = [{ coche_id: "c-1", notas: "Rueda trasera floja" }];
+    abrir();
+    await screen.findByText("Coche 1");
+    await opcion("Coche 1", "Editar");
+    const dialogo = await screen.findByRole("dialog", { name: "Editar Coche 1" });
+    fireEvent.change(within(dialogo).getByLabelText("Notas (opcional)"), { target: { value: escrito } });
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(bd.escrituras).toHaveLength(1);
+    expect(bd.escrituras[0].datos).toMatchObject({ p_id: "c-1", p_notas: guardado });
+    expect(bd.tablas.coches_notas).toEqual([{ coche_id: "c-1", notas: guardado }]);
   });
 
   it("nombre en inglés y dibujo: se ve el dibujo elegido, se guardan y se pueden quitar (sin dibujo es null, no \"\")", async () => {
@@ -346,14 +433,80 @@ describe("coches", () => {
     await waitFor(() => expect(dialogo.querySelector("image")?.getAttribute("href")).toContain("tractor-verde"));
     fireEvent.click(within(dialogo).getByRole("button", { name: "Guardar cambios" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(bd.escrituras.at(-1)?.datos).toMatchObject({ nombre: "Coche 1", nombre_en: "Green tractor", ilustracion: "tractor-verde" });
+    expect(bd.escrituras.at(-1)?.datos).toMatchObject({ p_nombre: "Coche 1", p_nombre_en: "Green tractor", p_ilustracion: "tractor-verde" });
 
     await opcion("Coche 1", "Editar");
     const otra = await screen.findByRole("dialog", { name: "Editar Coche 1" });
     expect(within(otra).getByLabelText("Nombre en inglés (opcional)")).toHaveValue("Green tractor");
     await elegir("Dibujo", "Sin dibujo");
     fireEvent.click(within(otra).getByRole("button", { name: "Guardar cambios" }));
-    await waitFor(() => expect(bd.escrituras.at(-1)?.datos).toMatchObject({ nombre_en: "Green tractor", ilustracion: null }));
+    await waitFor(() => expect(bd.escrituras.at(-1)?.datos).toMatchObject({ p_nombre_en: "Green tractor", p_ilustracion: null }));
+  });
+
+  it("las notas salen de coches_notas; un coche sin fila allí sale con las notas vacías", async () => {
+    bd.tablas.coches_notas = [{ coche_id: "c-1", notas: "Rueda trasera floja" }];
+    abrir();
+    await screen.findByText("Coche 1");
+    await opcion("Coche 1", "Editar");
+    expect(within(await screen.findByRole("dialog", { name: "Editar Coche 1" })).getByLabelText("Notas (opcional)")).toHaveValue("Rueda trasera floja");
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    await opcion("Coche 2", "Editar");
+    expect(within(await screen.findByRole("dialog", { name: "Editar Coche 2" })).getByLabelText("Notas (opcional)")).toHaveValue("");
+  });
+
+  it("si solo falla la lectura de las notas, falla la carga entera: no se enseñan coches con las notas vacías", async () => {
+    bd.tablas.coches_notas = [{ coche_id: "c-1", notas: "Rueda trasera floja" }];
+    bd.errorNotas = { code: "500", message: "fallo" };
+    abrir();
+    expect(await screen.findByRole("alert")).toHaveTextContent("No se han podido cargar los coches. Vuelve a probar.");
+    expect(screen.queryByText("Coche 1")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Añadir coche" })).not.toBeInTheDocument();
+
+    bd.errorNotas = null;
+    fireEvent.click(screen.getByRole("button", { name: "Volver a probar" }));
+    await screen.findByText("Coche 1");
+    await opcion("Coche 1", "Editar");
+    expect(within(await screen.findByRole("dialog")).getByLabelText("Notas (opcional)")).toHaveValue("Rueda trasera floja");
+  });
+
+  it("dar de baja y volver a dar de alta conserva las notas en pantalla, aunque después no se pueda releer", async () => {
+    bd.tablas.coches_notas = [{ coche_id: "c-2", notas: "Rueda trasera floja" }];
+    abrir();
+    await screen.findByText("Coche 2");
+    // Desde aquí, lo que se ve es lo que deja cada guardado, no una lectura nueva
+    bd.errorLectura = { message: "fallo" };
+    await opcion("Coche 2", "Dar de baja");
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Dar de baja" }));
+    await waitFor(() => expect(filas("De baja")).toEqual(["Coche 2", "Coche 6"]));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+
+    await opcion("Coche 2", "Volver a dar de alta");
+    await waitFor(() => expect(filas()).toEqual(["Coche 1", "Coche 3", "Coche 2"]));
+    await opcion("Coche 2", "Editar");
+    expect(within(await screen.findByRole("dialog", { name: "Editar Coche 2" })).getByLabelText("Notas (opcional)")).toHaveValue("Rueda trasera floja");
+    expect(bd.tablas.coches_notas).toEqual([{ coche_id: "c-2", notas: "Rueda trasera floja" }]);
+  });
+
+  it.each([
+    ["no es administrador o el coche ya no existe", { code: "P0001", hint: "sin_permiso", message: "Ese coche no existe o no lo puedes cambiar" }, "No tienes permiso para hacer esto."],
+    ["la RLS no le deja", { code: "42501", message: 'new row violates row-level security policy for table "coches_notas"' }, "No tienes permiso para hacer esto."],
+    ["las notas son demasiado largas", { code: "23514", message: 'violates check constraint "coches_notas_notas_check"' }, "No se ha podido guardar. Revisa los datos y vuelve a probar."],
+    ["llega un valor vacío que no se admite", { code: "23502", message: 'null value in column "notas" violates not-null constraint' }, "No se ha podido guardar. Revisa los datos y vuelve a probar."],
+  ])("al editar, si %s, lo dice en español y no pierde lo escrito", async (_caso, error, texto) => {
+    abrir();
+    await screen.findByText("Coche 1");
+    await opcion("Coche 1", "Editar");
+    const dialogo = await screen.findByRole("dialog", { name: "Editar Coche 1" });
+    fireEvent.change(within(dialogo).getByLabelText("Notas (opcional)"), { target: { value: "Rueda trasera floja" } });
+    bd.errorEscritura = error;
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Guardar cambios" }));
+    const aviso = await within(dialogo).findByRole("alert");
+    expect(aviso).toHaveTextContent(texto);
+    expect(aviso).not.toHaveTextContent(error.message);
+    expect(within(dialogo).getByLabelText("Notas (opcional)")).toHaveValue("Rueda trasera floja");
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it("Escape cierra el diálogo sin guardar y devuelve el foco a quien lo abrió", async () => {

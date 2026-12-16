@@ -26,7 +26,7 @@ Las mejoras 6 a 12 y lo que ha añadido Alberto, en fases pequeñas. Cada fase s
 
 | Fase | Qué | Depende de | Estado |
 |---|---|---|---|
-| R1 | Segundo tractor verde y notas de los coches solo para el jefe (mejora 6) | Nada. Va antes de crear la cuenta real del rol «Limpieza» | En curso |
+| R1 | Segundo tractor verde y notas de los coches solo para el jefe (mejora 6) | Nada. Va antes de crear la cuenta real del rol «Limpieza» | Hecha y publicada el 2026-12-16 (commit `b96e317`) |
 | R2 | Cuenta del creador: protegida y con todos los permisos | Nada | Por empezar |
 | R3 | Orden en una sola operación y tiempo real de coches y puntos (mejoras 8 y 7) | R1: el tiempo real envía la fila entera del coche, notas incluidas | Por empezar |
 | R4 | Móvil: lo que falle en la prueba real, `viewport-fit=cover`, «No hay conexión» en la revisión (12) y fotos en cola (11) | Que Alberto pruebe la app en un móvil | Por empezar |
@@ -38,6 +38,7 @@ Las mejoras 6 a 12 y lo que ha añadido Alberto, en fases pequeñas. Cada fase s
 - Hay dos tractores verdes iguales: «Tractor verde 1» (el que ya estaba) y «Tractor verde 2», con el mismo dibujo y los mismos puntos.
 - Elegir qué puntos piden foto ya existe: Limpieza > Gestión > Puntos de limpieza > «Pide foto». En un punto común, el cambio afecta a todos los vehículos.
 - R2, cuenta del creador: una sola cuenta con la marca `propietario` en `perfiles`, puesta desde Supabase (ni el correo ni el id van al repo). Ningún administrador puede quitarle el acceso, cambiarle el rol, borrarla ni ponerle otra contraseña (trigger en `perfiles` y función `usuarios`, que hay que desplegar). Puede aprobar y rechazar sus propias limpiezas: cambian `limpieza_reglas()`, la restricción `limpiezas_nadie_se_revisa`, `esPropia` y `estadoRevision` en `modelo.ts` y el contador. El historial enseña que la limpió y la revisó la misma persona. Los demás administradores siguen sin poder aprobar las suyas, y para todos siguen las reglas que protegen los datos (una aprobada no cambia; no se envía nada incompleto).
+- R1, hecho el 2026-12-16: migración `20261218000000_limpieza_notas_jefe.sql` ensayada y aplicada en Supabase (versión `20261216172440`); `get_advisors`, sin avisos nuevos. Cargado el segundo tractor: 6 vehículos y 25 puntos, 45 comprobaciones y 15 fotos cada martes. Con el tractor recién cargado, su limpieza del 15 de diciembre sale «Retrasada» hasta enviarla. Sin probar con una sesión real.
 - R3, trampa: la ficha de un coche se abre con una copia fija de sus datos. Si otro administrador cambia ese coche mientras tanto, al guardar se pisan su nombre, alias y dibujo (las notas no: desde R1, si no se han tocado, no se envían). El formulario de un punto se rellena otra vez si cambia la lista elegida: un aviso de otro móvil no puede borrar lo que se está escribiendo.
 
 ### Estado a 2026-12-15: Limpieza publicada
@@ -70,7 +71,6 @@ Nota: una limpieza pendiente cuyo martes ya pasó sale «Retrasada» y solo desa
 **Mejoras propuestas que quedan, por importancia:**
 | # | Mejora | Por qué | Esfuerzo |
 |---|---|---|---|
-| 6 | Notas del coche solo para el jefe también en la base de datos (tabla aparte con `es_admin()`) | Hoy la app no se las pide al empleado, pero la RLS se lo permitiría | Medio, migración |
 | 7 | Tiempo real para `coches` y `limpieza_puntos` | Un cambio en Gestión no se ve en otro móvil hasta recargar | Bajo, migración |
 | 8 | Guardar el orden de coches o puntos en una sola operación | Hoy son varias escrituras | Medio, migración |
 | 9 | Fase 7: vehículos en 3D dentro de Limpieza | Plan original; faltan fotos de la carretilla | Alto |

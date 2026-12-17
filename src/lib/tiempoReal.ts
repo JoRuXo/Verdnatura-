@@ -14,10 +14,14 @@ const RELEER: Record<string, string[]> = {
   // Limpieza: todas sus consultas cuelgan de la clave "limpieza" (src/limpieza/useLimpieza.ts)
   limpiezas: ["limpieza"],
   limpieza_resultados: ["limpieza"],
+  // Las notas de los coches no se escuchan (solo las lee el administrador): al cambiarlas,
+  // editar_coche() toca también la fila de `coches`, y con eso llega el aviso
+  coches: ["limpieza"],
+  limpieza_puntos: ["limpieza"],
 };
 
 const TABLAS_ALMACEN = ["articulos", "existencias", "elementos_mapa", "historial"];
-const TABLAS_LIMPIEZA = ["limpiezas", "limpieza_resultados"];
+const TABLAS_LIMPIEZA = ["limpiezas", "limpieza_resultados", "coches", "limpieza_puntos"];
 
 /**
  * Tablas que escucha cada persona: solo las que puede leer. Así el empleado de

@@ -317,6 +317,8 @@ Nota de vocabulario: la app de almacén llama «Administrador» al rol `admin` e
 | `limpieza.gestion.puntos.guardar.nuevo` | Añadir punto | Botón del diálogo | |
 | `limpieza.gestion.puntos.guardar.editar` | Guardar cambios | Botón del diálogo | |
 | `limpieza.gestion.puntos.error.nombre` | Escribe el nombre del punto. | Error de validación | |
+| `limpieza.gestion.puntos.campo.aplica.vacio` | Elige un coche | `placeholder` del `Select` | Solo si el coche elegido se ha dado de baja con el diálogo abierto (R3). |
+| `limpieza.gestion.puntos.error.aplica` | Ese coche ya está de baja. Elige otro. | Error de validación, bajo «Se aplica a» | No se guarda y lo escrito se conserva (R3). |
 | `limpieza.gestion.puntos.aplica.fijo` | Para cambiarlo, da de baja este punto y añade otro. | Bajo «Se aplica a», al editar | A qué coche se aplica no se cambia. |
 | `limpieza.gestion.puntos.baja.titulo` | ¿Dar de baja {punto}? | Título del `AlertDialog` | |
 | `limpieza.gestion.puntos.baja.texto` | Deja de pedirse en las limpiezas que aún no se han enviado. Lo ya hecho se conserva. | Descripción | |

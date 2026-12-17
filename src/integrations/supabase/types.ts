@@ -518,6 +518,10 @@ export type Database = {
         Args: { p_delta: number; p_id: string }
         Returns: number
       }
+      editar_coche: {
+        Args: { p_cambios: Json; p_id: string }
+        Returns: undefined
+      }
       en_limpieza: { Args: never; Returns: boolean }
       es_admin: { Args: never; Returns: boolean }
       es_usuario: { Args: never; Returns: boolean }
@@ -533,6 +537,10 @@ export type Database = {
           p_orden?: number | null
         }
         Returns: string
+      }
+      guardar_orden: {
+        Args: { p_ids: string[]; p_tabla: string }
+        Returns: undefined
       }
       latido: { Args: never; Returns: string }
       preparar_semana: { Args: never; Returns: number }

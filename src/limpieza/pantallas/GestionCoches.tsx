@@ -13,6 +13,8 @@ import { cn } from "@/lib/utils";
 import {
   cambiarActivoCoche,
   cambiosDeOrden,
+  conCambios,
+  conNuevo,
   conOrden,
   crearCoche,
   editarCoche,
@@ -20,13 +22,13 @@ import {
   mensajeGestion,
   mover,
   ordenActual,
-  porOrden,
   prepararSemanaTrasAlta,
   siguienteOrden,
   useAvisoAlSalir,
   useCacheGestion,
   useEnfocar,
   type CocheGestion,
+  type DatosCoche,
   type DatosGestion,
 } from "../useGestion";
 import { aIlustracion, ILUSTRACIONES, NOMBRE_ILUSTRACION, type Ilustracion } from "../ilustraciones/catalogo";
@@ -42,11 +44,8 @@ const SIN_DIBUJO = "ninguno";
 const ANADIR = "[data-anadir]";
 const opciones = (id: string) => `[data-opciones="${id}"]`;
 
-/** Sustituye un coche en los datos de la caché (con su orden nuevo, si lo trae). */
-const conCoche = (c: CocheGestion) => (d: DatosGestion) => ({
-  ...d,
-  coches: [...d.coches.filter((x) => x.id !== c.id), c].sort(porOrden),
-});
+/** Cambia en la caché solo esos campos de un coche. */
+const conCambiosCoche = (id: string, cambios: Partial<CocheGestion>) => (d: DatosGestion) => ({ ...d, coches: conCambios(d.coches, id, cambios) });
 
 function DialogoCoche({
   abierto,
@@ -54,14 +53,17 @@ function DialogoCoche({
   orden,
   onCerrar,
   alCerrarFoco,
-  onGuardado,
+  onCreado,
+  onEditado,
 }: {
   abierto: boolean;
+  /** Copia de cuando se abrió: si llega un aviso de otro administrador, lo escrito no cambia. */
   coche: CocheGestion | null;
   orden: number;
   onCerrar: () => void;
   alCerrarFoco: () => void;
-  onGuardado: (c: CocheGestion, nuevo: boolean) => Promise<void>;
+  onCreado: (c: CocheGestion) => Promise<void>;
+  onEditado: (id: string, cambios: Partial<DatosCoche>) => Promise<void>;
 }) {
   const [nombre, setNombre] = useState("");
   const [nombreEn, setNombreEn] = useState("");
@@ -105,8 +107,8 @@ function DialogoCoche({
     setGuardando(true);
     try {
       const datos = { nombre, nombreEn, ilustracion, alias, notas };
-      const guardado = coche ? await editarCoche(coche, datos) : await crearCoche(datos, orden);
-      await onGuardado(guardado, !coche);
+      if (coche) await onEditado(coche.id, await editarCoche(coche, datos));
+      else await onCreado(await crearCoche(datos, orden));
       onCerrar();
     } catch (e) {
       setError(mensajeGestion(e));
@@ -314,10 +316,16 @@ export function GestionCoches({ datos, enLinea, anunciar }: { datos: DatosGestio
 
   const abrirAlta = () => enLinea && setDialogo({ abierto: true, coche: null, volverA: ANADIR });
 
-  const guardado = async (c: CocheGestion, nuevo: boolean) => {
-    await cache.poner(conCoche(c));
-    toast.success(nuevo ? `${c.nombre} añadido` : "Cambios guardados");
-    if (nuevo) await prepararSemanaTrasAlta();
+  const creado = async (c: CocheGestion) => {
+    await cache.poner((d) => ({ ...d, coches: conNuevo(d.coches, c) }));
+    toast.success(`${c.nombre} añadido`);
+    await prepararSemanaTrasAlta();
+    void cache.releer();
+  };
+
+  const editado = async (id: string, cambios: Partial<DatosCoche>) => {
+    await cache.poner(conCambiosCoche(id, cambios));
+    toast.success("Cambios guardados");
     void cache.releer();
   };
 
@@ -329,15 +337,21 @@ export function GestionCoches({ datos, enLinea, anunciar }: { datos: DatosGestio
     const anteriores = ordenActual(activos, cambios);
     setMoviendo(true);
     setError(null);
-    await cache.poner((d) => ({ ...d, coches: conOrden(d.coches, cambios) }));
+    const ponerOrden = (ordenes: typeof cambios) => cache.poner((d) => ({ ...d, coches: conOrden(d.coches, ordenes) }));
+    await ponerOrden(cambios);
     // La fila cambia de sitio: el foco sigue en el mismo botón
     enfocar(`[data-mover="${c.id}:${paso}"]`);
     try {
-      await guardarOrden("coches", cambios);
+      await guardarOrden(
+        "coches",
+        nueva.map((x) => x.id),
+      );
+      // Otra vez: una relectura a mitad puede haber traído el orden de antes
+      await ponerOrden(cambios);
       anunciar(`${c.nombre}: puesto ${nueva.findIndex((x) => x.id === c.id) + 1} de ${nueva.length}`);
     } catch (e) {
-      // Se ve otra vez el orden de antes, también sin red; `releer` trae lo que haya quedado guardado
-      await cache.poner((d) => ({ ...d, coches: conOrden(d.coches, anteriores) }));
+      // No se ha guardado nada: se ve otra vez el orden de antes, también sin red
+      await ponerOrden(anteriores);
       enfocar(`[data-mover="${c.id}:${paso}"]`);
       setError(mensajeGestion(e));
     } finally {
@@ -350,8 +364,7 @@ export function GestionCoches({ datos, enLinea, anunciar }: { datos: DatosGestio
     setError(null);
     try {
       // Vuelve al final de la lista
-      const nuevo = await cambiarActivoCoche(c, true, siguienteOrden(activos));
-      await cache.poner(conCoche(nuevo));
+      await cache.poner(conCambiosCoche(c.id, await cambiarActivoCoche(c.id, true, siguienteOrden(activos))));
       enfocar(opciones(c.id));
       toast.success(`${c.nombre} vuelve a salir en Esta semana`);
       await prepararSemanaTrasAlta();
@@ -365,8 +378,7 @@ export function GestionCoches({ datos, enLinea, anunciar }: { datos: DatosGestio
   const confirmarBaja = async () => {
     const c = baja.coche;
     if (!c) return;
-    const nuevo = await cambiarActivoCoche(c, false);
-    await cache.poner(conCoche(nuevo));
+    await cache.poner(conCambiosCoche(c.id, await cambiarActivoCoche(c.id, false)));
     toast.success(`${c.nombre} dado de baja`);
     void cache.releer();
   };
@@ -442,7 +454,8 @@ export function GestionCoches({ datos, enLinea, anunciar }: { datos: DatosGestio
         orden={siguienteOrden(activos)}
         onCerrar={() => setDialogo((d) => ({ ...d, abierto: false }))}
         alCerrarFoco={() => enfocar(dialogo.volverA, ANADIR)}
-        onGuardado={guardado}
+        onCreado={creado}
+        onEditado={editado}
       />
       <DialogoBaja
         abierto={baja.abierto}

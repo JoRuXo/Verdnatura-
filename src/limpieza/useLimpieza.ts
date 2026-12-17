@@ -32,7 +32,7 @@ import {
 } from "./modelo";
 
 // Datos de Limpieza. Todas las claves empiezan por "limpieza": el tiempo real
-// (src/lib/tiempoReal.ts) las relee todas cuando cambian limpiezas o resultados.
+// (src/lib/tiempoReal.ts) las relee todas cuando cambian limpiezas, resultados, coches o puntos.
 
 export const CLAVE_LIMPIEZA = ["limpieza"] as const;
 export const claveSemana = (semana: string) => ["limpieza", "semana", semana] as const;

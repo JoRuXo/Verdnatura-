@@ -5,8 +5,8 @@ import { COLUMNAS_COCHE, cocheDeFila, deFila, eventoDeFila, rangoMes, type Coche
 // Datos del historial de Limpieza (/limpieza/historial, DISENO §6). Lo leen el jefe
 // y el empleado: `limpiezas`, `coches` y `limpieza_eventos` se leen con en_limpieza().
 // Los nombres salen de `limpieza_eventos.autor` (el empleado no lee `perfiles`).
-// Todas las claves empiezan por "limpieza": el tiempo real las relee cuando cambia
-// una limpieza (y con ella llega su evento).
+// Todas las claves empiezan por "limpieza": el tiempo real las relee cuando cambian
+// limpiezas (y con ellas llega su evento), resultados, coches o puntos.
 
 export const CLAVE_HISTORIAL_LIMPIEZA = ["limpieza", "historial"] as const;
 

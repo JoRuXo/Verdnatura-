@@ -14,6 +14,9 @@ import {
   cambiarActivoPunto,
   cambiarPideFoto,
   cambiosDeOrden,
+  cocheSigueDeAlta,
+  conCambios,
+  conNuevo,
   conOrden,
   crearPunto,
   editarPunto,
@@ -21,13 +24,13 @@ import {
   mensajeGestion,
   mover,
   ordenActual,
-  porOrden,
   siguienteOrden,
   useAvisoAlSalir,
   useCacheGestion,
   useEnfocar,
   type CocheGestion,
   type DatosGestion,
+  type DatosPunto,
 } from "../useGestion";
 import { aZona, NOMBRE_ZONA, ZONAS, type Zona } from "../ilustraciones/catalogo";
 import { AvisoError, Vacio } from "./comunes";
@@ -46,7 +49,8 @@ const SIN_ZONA = "ninguna";
 /** El interruptor se ve igual (24 px de alto); el `after` alarga su objetivo táctil a 44 × 44 px, contando el borde de 2 px. */
 const OBJETIVO_44 = "relative after:absolute after:-inset-x-0.5 after:-inset-y-3";
 
-const conPunto = (p: Punto) => (d: DatosGestion) => ({ ...d, puntos: [...d.puntos.filter((x) => x.id !== p.id), p].sort(porOrden) });
+/** Cambia en la caché solo esos campos de un punto. */
+const conCambiosPunto = (id: string, cambios: Partial<Punto>) => (d: DatosGestion) => ({ ...d, puntos: conCambios(d.puntos, id, cambios) });
 
 function DialogoPunto({
   abierto,
@@ -56,17 +60,24 @@ function DialogoPunto({
   orden,
   onCerrar,
   alCerrarFoco,
-  onGuardado,
+  onCreado,
+  onEditado,
+  onCocheDeBaja,
 }: {
   abierto: boolean;
+  // `punto` y `lista` son los de cuando se abrió: si llega un aviso de otro administrador, lo escrito no cambia
   punto: Punto | null;
   /** Lista que se estaba viendo: el alta se aplica a ella salvo que se cambie. */
   lista: string;
+  /** Todos, al día. Solo se ofrecen los de alta. */
   coches: CocheGestion[];
   orden: number;
   onCerrar: () => void;
   alCerrarFoco: () => void;
-  onGuardado: (p: Punto, nuevo: boolean) => Promise<void>;
+  onCreado: (p: Punto) => Promise<void>;
+  onEditado: (id: string, cambios: Partial<DatosPunto>) => Promise<void>;
+  /** El coche elegido ya no está de alta: hay que releer la lista. */
+  onCocheDeBaja: () => void;
 }) {
   const [nombre, setNombre] = useState("");
   const [nombreEn, setNombreEn] = useState("");
@@ -74,9 +85,11 @@ function DialogoPunto({
   const [pideFoto, setPideFoto] = useState(false);
   const [aplica, setAplica] = useState(COMUNES);
   const [errorNombre, setErrorNombre] = useState<string | null>(null);
+  const [errorAplica, setErrorAplica] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const campoNombre = useRef<HTMLInputElement>(null);
+  const campoAplica = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!abierto) return;
@@ -86,6 +99,7 @@ function DialogoPunto({
     setPideFoto(punto?.pideFoto ?? false);
     setAplica(punto ? (punto.cocheId ?? COMUNES) : lista);
     setErrorNombre(null);
+    setErrorAplica(null);
     setError(null);
   }, [abierto, punto, lista]);
 
@@ -105,12 +119,22 @@ function DialogoPunto({
       return;
     }
     setErrorNombre(null);
+    setErrorAplica(null);
     setError(null);
     setGuardando(true);
     try {
       const datos = { nombre, nombreEn, zona, pideFoto };
-      const guardado = punto ? await editarPunto(punto.id, datos) : await crearPunto(datos, aplica === COMUNES ? null : aplica, orden);
-      await onGuardado(guardado, !punto);
+      if (punto) {
+        await onEditado(punto.id, await editarPunto(punto, datos));
+      } else if (aplica !== COMUNES && !(await cocheSigueDeAlta(aplica))) {
+        // Otro administrador lo ha dado de baja mientras se escribía: se elige otro, sin perder nada
+        setErrorAplica("Ese coche ya está de baja. Elige otro.");
+        campoAplica.current?.focus();
+        onCocheDeBaja();
+        return;
+      } else {
+        await onCreado(await crearPunto(datos, aplica === COMUNES ? null : aplica, orden));
+      }
       onCerrar();
     } catch (e) {
       setError(mensajeGestion(e));
@@ -120,6 +144,7 @@ function DialogoPunto({
   };
 
   const noCerrar = (e: Event) => guardando && e.preventDefault();
+  const deAlta = coches.filter((c) => c.activo);
   const nombreCoche = (id: string | null) => (id ? (coches.find((c) => c.id === id)?.nombre ?? "") : "Todos los coches");
 
   return (
@@ -225,21 +250,41 @@ function DialogoPunto({
           ) : (
             <div className="space-y-1.5">
               <Label htmlFor="punto-aplica">Se aplica a</Label>
-              <Select value={aplica} onValueChange={setAplica}>
-                <SelectTrigger id="punto-aplica" className="h-11">
-                  <SelectValue />
+              {/* Si el coche elegido se da de baja, deja de estar en la lista: se pide elegir. Un
+                  aviso con "" (Radix lo puede mandar al desaparecer su opción) no es una elección */}
+              <Select
+                value={aplica === COMUNES || deAlta.some((c) => c.id === aplica) ? aplica : ""}
+                onValueChange={(v) => {
+                  if (!v) return;
+                  setAplica(v);
+                  setErrorAplica(null);
+                }}
+              >
+                <SelectTrigger
+                  id="punto-aplica"
+                  ref={campoAplica}
+                  aria-invalid={!!errorAplica || undefined}
+                  aria-describedby={errorAplica ? "punto-aplica-error" : undefined}
+                  className="h-11"
+                >
+                  <SelectValue placeholder="Elige un coche" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={COMUNES} className="min-h-11">
                     Todos los coches
                   </SelectItem>
-                  {coches.map((c) => (
+                  {deAlta.map((c) => (
                     <SelectItem key={c.id} value={c.id} className="min-h-11">
                       {c.nombre}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
+              {errorAplica && (
+                <p id="punto-aplica-error" role="alert" className="text-sm text-peligro-texto">
+                  {errorAplica}
+                </p>
+              )}
             </div>
           )}
 
@@ -333,9 +378,10 @@ export function GestionPuntos({ datos, enLinea, anunciar }: { datos: DatosGestio
   const cache = useCacheGestion();
   const enfocar = useEnfocar();
   const [lista, setLista] = useState(COMUNES);
-  const [dialogo, setDialogo] = useState<{ abierto: boolean; punto: Punto | null; volverA: string }>({
+  const [dialogo, setDialogo] = useState<{ abierto: boolean; punto: Punto | null; lista: string; volverA: string }>({
     abierto: false,
     punto: null,
+    lista: COMUNES,
     volverA: ANADIR,
   });
   const [baja, setBaja] = useState<{ abierto: boolean; punto: Punto | null }>({ abierto: false, punto: null });
@@ -352,13 +398,19 @@ export function GestionPuntos({ datos, enLinea, anunciar }: { datos: DatosGestio
   const deBaja = deLista.filter((p) => !p.activo);
   const heredados = cocheId ? datos.puntos.filter((p) => p.cocheId === null && p.activo) : [];
 
-  const abrirAlta = () => enLinea && setDialogo({ abierto: true, punto: null, volverA: ANADIR });
+  const abrirAlta = () => enLinea && setDialogo({ abierto: true, punto: null, lista: actual, volverA: ANADIR });
 
-  const guardado = async (p: Punto, nuevo: boolean) => {
-    await cache.poner(conPunto(p));
+  const creado = async (p: Punto) => {
+    await cache.poner((d) => ({ ...d, puntos: conNuevo(d.puntos, p) }));
     // Se enseña la lista donde ha quedado el punto
-    if (nuevo) setLista(p.cocheId ?? COMUNES);
-    toast.success(nuevo ? `${p.nombre} añadido` : "Cambios guardados");
+    setLista(p.cocheId ?? COMUNES);
+    toast.success(`${p.nombre} añadido`);
+    void cache.releer();
+  };
+
+  const editado = async (id: string, cambios: Partial<DatosPunto>) => {
+    await cache.poner(conCambiosPunto(id, cambios));
+    toast.success("Cambios guardados");
     void cache.releer();
   };
 
@@ -366,12 +418,14 @@ export function GestionPuntos({ datos, enLinea, anunciar }: { datos: DatosGestio
     if (guardandoFoto.has(p.id) || !enLinea) return;
     setGuardandoFoto((s) => new Set(s).add(p.id));
     setError(null);
-    await cache.poner(conPunto({ ...p, pideFoto: pide }));
+    await cache.poner(conCambiosPunto(p.id, { pideFoto: pide }));
     try {
       await cambiarPideFoto(p.id, pide);
+      // Otra vez: una relectura a mitad puede haber traído lo de antes
+      await cache.poner(conCambiosPunto(p.id, { pideFoto: pide }));
       toast.success(pide ? `${p.nombre} pide foto` : `${p.nombre} ya no pide foto`);
     } catch (e) {
-      await cache.poner(conPunto(p));
+      await cache.poner(conCambiosPunto(p.id, { pideFoto: !pide }));
       setError(mensajeGestion(e));
     } finally {
       setGuardandoFoto((s) => {
@@ -391,14 +445,20 @@ export function GestionPuntos({ datos, enLinea, anunciar }: { datos: DatosGestio
     const anteriores = ordenActual(activos, cambios);
     setMoviendo(true);
     setError(null);
-    await cache.poner((d) => ({ ...d, puntos: conOrden(d.puntos, cambios) }));
+    const ponerOrden = (ordenes: typeof cambios) => cache.poner((d) => ({ ...d, puntos: conOrden(d.puntos, ordenes) }));
+    await ponerOrden(cambios);
     enfocar(`[data-mover="${p.id}:${paso}"]`);
     try {
-      await guardarOrden("limpieza_puntos", cambios);
+      await guardarOrden(
+        "limpieza_puntos",
+        nueva.map((x) => x.id),
+      );
+      // Otra vez: una relectura a mitad puede haber traído el orden de antes
+      await ponerOrden(cambios);
       anunciar(`${p.nombre}: puesto ${nueva.findIndex((x) => x.id === p.id) + 1} de ${nueva.length}`);
     } catch (e) {
-      // Se ve otra vez el orden de antes, también sin red; `releer` trae lo que haya quedado guardado
-      await cache.poner((d) => ({ ...d, puntos: conOrden(d.puntos, anteriores) }));
+      // No se ha guardado nada: se ve otra vez el orden de antes, también sin red
+      await ponerOrden(anteriores);
       enfocar(`[data-mover="${p.id}:${paso}"]`);
       setError(mensajeGestion(e));
     } finally {
@@ -410,8 +470,7 @@ export function GestionPuntos({ datos, enLinea, anunciar }: { datos: DatosGestio
   const volverAlta = async (p: Punto) => {
     setError(null);
     try {
-      const nuevo = await cambiarActivoPunto(p.id, true, siguienteOrden(datos.puntos));
-      await cache.poner(conPunto(nuevo));
+      await cache.poner(conCambiosPunto(p.id, await cambiarActivoPunto(p.id, true, siguienteOrden(datos.puntos))));
       enfocar(opciones(p.id));
       toast.success(`${p.nombre} vuelve a la lista`);
     } catch (e) {
@@ -424,8 +483,7 @@ export function GestionPuntos({ datos, enLinea, anunciar }: { datos: DatosGestio
   const confirmarBaja = async () => {
     const p = baja.punto;
     if (!p) return;
-    const nuevo = await cambiarActivoPunto(p.id, false);
-    await cache.poner(conPunto(nuevo));
+    await cache.poner(conCambiosPunto(p.id, await cambiarActivoPunto(p.id, false)));
     toast.success(`${p.nombre} dado de baja`);
     void cache.releer();
   };
@@ -447,7 +505,7 @@ export function GestionPuntos({ datos, enLinea, anunciar }: { datos: DatosGestio
       guardandoFoto={guardandoFoto.has(p.id)}
       onFoto={(pide) => void cambiarFoto(p, pide)}
       onMover={(paso) => void moverPunto(p, paso)}
-      onEditar={() => setDialogo({ abierto: true, punto: p, volverA: opciones(p.id) })}
+      onEditar={() => setDialogo({ abierto: true, punto: p, lista: actual, volverA: opciones(p.id) })}
       onBaja={() => setBaja({ abierto: true, punto: p })}
       onAlta={() => void volverAlta(p)}
     />
@@ -519,12 +577,14 @@ export function GestionPuntos({ datos, enLinea, anunciar }: { datos: DatosGestio
       <DialogoPunto
         abierto={dialogo.abierto}
         punto={dialogo.punto}
-        lista={actual}
-        coches={cochesActivos}
+        lista={dialogo.lista}
+        coches={datos.coches}
         orden={siguienteOrden(datos.puntos)}
         onCerrar={() => setDialogo((d) => ({ ...d, abierto: false }))}
         alCerrarFoco={() => enfocar(dialogo.volverA, ANADIR)}
-        onGuardado={guardado}
+        onCreado={creado}
+        onEditado={editado}
+        onCocheDeBaja={() => void cache.releer()}
       />
       <DialogoBaja
         abierto={baja.abierto}

@@ -6,7 +6,8 @@ import { cocheDeFila, codigoDeError, ErrorLimpieza, MENSAJES, puntoDeFila, seman
 // Datos de Gestión (solo admin): coches y puntos de la lista de limpieza.
 // Archivo propio de la fase 5 (paso 5.2): no toca modelo.ts ni useLimpieza.ts.
 // La clave empieza por "limpieza": el tiempo real (src/lib/tiempoReal.ts) la relee
-// junto con el resto de Limpieza. Las reglas de verdad están en la base de datos:
+// junto con el resto de Limpieza cuando cambian limpiezas, resultados, coches o puntos.
+// Un cambio de notas también avisa: editar_coche() toca la fila del coche. Las reglas de verdad están en la base de datos:
 // solo es_admin() puede crear o cambiar coches y puntos, y no hay política de
 // borrado (dar de baja es activo = false; el historial se conserva).
 
@@ -52,7 +53,8 @@ export function mover<T extends { id: string }>(lista: T[], id: string, paso: -1
  * Valores de `orden` para una lista ya colocada como se quiere. Reutiliza los
  * valores que tenía (así no se mezcla con otras listas: los puntos comunes y los
  * de un coche se ordenan juntos en la ficha) y quita los repetidos. Devuelve solo
- * lo que cambia: al subir o bajar uno, normalmente dos filas.
+ * lo que cambia: al subir o bajar uno, normalmente dos filas. Es para verlo al
+ * momento: al guardar, guardar_orden() hace el mismo reparto en el servidor.
  */
 export function cambiosDeOrden(lista: { id: string; orden: number }[]): { id: string; orden: number }[] {
   const valores = lista.map((x) => x.orden).sort((a, b) => a - b);
@@ -69,6 +71,17 @@ export function conOrden<T extends { id: string; orden: number; nombre: string }
 /** El `orden` que tienen ahora las filas que van a cambiar: lo que se restaura si no se guarda. */
 export const ordenActual = (lista: { id: string; orden: number }[], cambios: { id: string }[]) =>
   lista.filter((x) => cambios.some((c) => c.id === x.id)).map(({ id, orden }) => ({ id, orden }));
+
+/**
+ * Cambia solo esos campos de una fila, sobre lo que haya ahora en la caché. Nunca se pone la
+ * fila entera que se tenía: otro administrador puede haber cambiado el resto entre medias.
+ */
+export const conCambios = <T extends { id: string; orden: number; nombre: string }>(lista: T[], id: string, cambios: Partial<T>): T[] =>
+  lista.map((x) => (x.id === id ? { ...x, ...cambios } : x)).sort(porOrden);
+
+/** Añade lo recién creado, salvo que una relectura lo haya traído ya. */
+export const conNuevo = <T extends { id: string; orden: number; nombre: string }>(lista: T[], nuevo: T): T[] =>
+  lista.some((x) => x.id === nuevo.id) ? lista : [...lista, nuevo].sort(porOrden);
 
 /** Orden para lo que se añade o vuelve de la baja: al final. */
 export const siguienteOrden = (lista: { orden: number }[]) => (lista.length ? Math.max(...lista.map((x) => x.orden)) + 1 : 0);
@@ -149,90 +162,107 @@ const sinEspacios = (d: DatosCoche): DatosCoche => ({
   notas: d.notas.trim(),
 });
 
+/** Los campos de `ahora` que no son los de `antes`, lo que se abrió. */
+const loQueCambia = <T extends object>(antes: T, ahora: T): Partial<T> =>
+  Object.fromEntries(Object.entries(ahora).filter(([campo, valor]) => valor !== antes[campo as keyof T])) as Partial<T>;
+
 /**
- * guardar_coche() guarda el coche y sus notas en una sola operación: o todo o nada.
- * `id` null es un alta. Solo devuelve el id, así que lo que se enseña es lo enviado.
- * Sin dibujo es null: la base de datos no admite "". Con las notas, null es no tocarlas y "" es vaciarlas.
+ * guardar_coche() crea el coche y sus notas en una sola operación: o todo o nada. Solo
+ * devuelve el id, así que lo que se enseña es lo enviado. Sin dibujo es null: no admite "".
  */
-async function guardarCoche(id: string | null, d: Omit<DatosCoche, "notas"> & { notas: string | null }, orden?: number): Promise<string> {
+export async function crearCoche(d: DatosCoche, orden: number): Promise<CocheGestion> {
+  const datos = sinEspacios(d);
   const { data, error } = await supabase.rpc("guardar_coche", {
-    p_id: id,
-    p_nombre: d.nombre,
-    p_nombre_en: d.nombreEn,
-    p_ilustracion: d.ilustracion,
-    p_alias: d.alias,
-    p_notas: d.notas,
+    p_id: null,
+    p_nombre: datos.nombre,
+    p_nombre_en: datos.nombreEn,
+    p_ilustracion: datos.ilustracion,
+    p_alias: datos.alias,
+    p_notas: datos.notas,
     p_orden: orden,
   });
   if (error) throw error;
-  return data;
-}
-
-export async function crearCoche(d: DatosCoche, orden: number): Promise<CocheGestion> {
-  const datos = sinEspacios(d);
-  return { ...datos, id: await guardarCoche(null, datos, orden), orden, activo: true };
+  return { ...datos, id: data, orden, activo: true };
 }
 
 /**
- * Al editar no cambian ni el orden ni si está de baja: se quedan los del coche que se tenía.
- * Las notas solo se mandan si han cambiado respecto a `coche`, el que se abrió: así no se
- * pisan las que otro administrador haya guardado entre medias.
+ * Guarda solo los campos que han cambiado respecto a `coche`, el que se abrió, y los devuelve:
+ * así no se pisa lo que otro administrador haya cambiado entre medias. Si los dos cambian el
+ * mismo campo, gana el último. Sin cambios no se escribe nada.
  */
-export async function editarCoche(coche: CocheGestion, d: DatosCoche): Promise<CocheGestion> {
-  const datos = sinEspacios(d);
-  const mismasNotas = datos.notas === coche.notas.trim();
-  await guardarCoche(coche.id, { ...datos, notas: mismasNotas ? null : datos.notas });
-  return { ...coche, ...datos, notas: mismasNotas ? coche.notas : datos.notas };
+export async function editarCoche(coche: CocheGestion, d: DatosCoche): Promise<Partial<DatosCoche>> {
+  const cambios = loQueCambia(sinEspacios(coche), sinEspacios(d));
+  if (!Object.keys(cambios).length) return cambios;
+  const { error } = await supabase.rpc("editar_coche", {
+    p_id: coche.id,
+    // Lo que no cambia queda undefined y no viaja; "" en las notas es vaciarlas y null, sin dibujo
+    p_cambios: { nombre: cambios.nombre, nombre_en: cambios.nombreEn, ilustracion: cambios.ilustracion, alias: cambios.alias, notas: cambios.notas },
+  });
+  if (error) throw error;
+  return cambios;
 }
 
-/** Dar de baja (activo = false) o volver a dar de alta. No se borra nada: el historial y las notas se conservan. */
-export async function cambiarActivoCoche(coche: CocheGestion, activo: boolean, orden?: number): Promise<CocheGestion> {
+type CambioActivo = { activo: boolean; orden?: number };
+
+/**
+ * Dar de baja (activo = false) o volver a dar de alta. No se borra nada: el historial y las
+ * notas se conservan. Devuelve lo que ha cambiado.
+ */
+export async function cambiarActivoCoche(id: string, activo: boolean, orden?: number): Promise<CambioActivo> {
   const cambios = orden === undefined ? { activo } : { activo, orden };
-  return cocheGestionDeFila(primera(await supabase.from("coches").update(cambios).eq("id", coche.id).select("*")), coche.notas);
+  primera(await supabase.from("coches").update(cambios).eq("id", id).select("id"));
+  return cambios;
+}
+
+/** Si el coche sigue de alta, preguntado a la base de datos: la pantalla puede no estar al día. */
+export async function cocheSigueDeAlta(id: string): Promise<boolean> {
+  const { data, error } = await supabase.from("coches").select("id").eq("id", id).eq("activo", true);
+  if (error) throw error;
+  return data.length > 0;
 }
 
 export type DatosPunto = Pick<Punto, "nombre" | "nombreEn" | "zona" | "pideFoto">;
 
 // Sin zona es null: la base de datos no admite ""
-const filaPunto = (d: DatosPunto) => ({ nombre: d.nombre.trim(), nombre_en: d.nombreEn.trim(), zona: d.zona, pide_foto: d.pideFoto });
+const puntoSinEspacios = (d: DatosPunto): DatosPunto => ({ nombre: d.nombre.trim(), nombreEn: d.nombreEn.trim(), zona: d.zona, pideFoto: d.pideFoto });
 
 /** `cocheId` null: común a todos los coches. */
 export async function crearPunto(d: DatosPunto, cocheId: string | null, orden: number): Promise<Punto> {
-  const fila = { ...filaPunto(d), coche_id: cocheId, orden };
+  const { nombre, nombreEn, zona, pideFoto } = puntoSinEspacios(d);
+  const fila = { nombre, nombre_en: nombreEn, zona, pide_foto: pideFoto, coche_id: cocheId, orden };
   return puntoDeFila(primera(await supabase.from("limpieza_puntos").insert(fila).select("*")));
 }
 
 /**
- * Cambia los nombres, la zona y si pide foto. A qué coche se aplica no se cambia: los
- * resultados ya guardados de ese punto son de los coches a los que se aplicaba.
+ * Cambia los nombres, la zona y si pide foto: como en `editarCoche`, solo lo que ha cambiado
+ * respecto a `punto`, el que se abrió. A qué coche se aplica no se cambia: los resultados ya
+ * guardados de ese punto son de los coches a los que se aplicaba.
  */
-export async function editarPunto(id: string, d: DatosPunto): Promise<Punto> {
-  return puntoDeFila(primera(await supabase.from("limpieza_puntos").update(filaPunto(d)).eq("id", id).select("*")));
+export async function editarPunto(punto: Punto, d: DatosPunto): Promise<Partial<DatosPunto>> {
+  const cambios = loQueCambia(puntoSinEspacios(punto), puntoSinEspacios(d));
+  if (!Object.keys(cambios).length) return cambios;
+  const fila = { nombre: cambios.nombre, nombre_en: cambios.nombreEn, zona: cambios.zona, pide_foto: cambios.pideFoto };
+  primera(await supabase.from("limpieza_puntos").update(fila).eq("id", punto.id).select("id"));
+  return cambios;
 }
 
-export async function cambiarPideFoto(id: string, pideFoto: boolean): Promise<Punto> {
-  return puntoDeFila(primera(await supabase.from("limpieza_puntos").update({ pide_foto: pideFoto }).eq("id", id).select("*")));
+export async function cambiarPideFoto(id: string, pideFoto: boolean) {
+  primera(await supabase.from("limpieza_puntos").update({ pide_foto: pideFoto }).eq("id", id).select("id"));
 }
 
-export async function cambiarActivoPunto(id: string, activo: boolean, orden?: number): Promise<Punto> {
+export async function cambiarActivoPunto(id: string, activo: boolean, orden?: number): Promise<CambioActivo> {
   const cambios = orden === undefined ? { activo } : { activo, orden };
-  return puntoDeFila(primera(await supabase.from("limpieza_puntos").update(cambios).eq("id", id).select("*")));
+  primera(await supabase.from("limpieza_puntos").update(cambios).eq("id", id).select("id"));
+  return cambios;
 }
 
 /**
- * Guarda el orden nuevo de una lista (solo las filas que cambian). Espera a que terminen
- * todas aunque alguna falle: así, al releer después, se ve lo que ha quedado de verdad.
+ * Guarda el orden de una lista en una sola operación: o todo o nada. `ids` es la lista
+ * entera, ya colocada; guardar_orden() reparte los valores como `cambiosDeOrden`.
  */
-export async function guardarOrden(tabla: "coches" | "limpieza_puntos", cambios: { id: string; orden: number }[]) {
-  const guardadas = await Promise.allSettled(
-    cambios.map(async ({ id, orden }) =>
-      tabla === "coches"
-        ? primera(await supabase.from("coches").update({ orden }).eq("id", id).select("id"))
-        : primera(await supabase.from("limpieza_puntos").update({ orden }).eq("id", id).select("id")),
-    ),
-  );
-  const fallo = guardadas.find((g) => g.status === "rejected");
-  if (fallo) throw fallo.reason;
+export async function guardarOrden(tabla: "coches" | "limpieza_puntos", ids: string[]) {
+  const { error } = await supabase.rpc("guardar_orden", { p_tabla: tabla, p_ids: ids });
+  if (error) throw error;
 }
 
 /**

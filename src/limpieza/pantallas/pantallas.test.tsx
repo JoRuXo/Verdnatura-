@@ -881,6 +881,79 @@ describe("ficha del coche, paso a paso", () => {
     expect(screen.getByRole("button", { name: "Hacer foto" })).toBeInTheDocument();
   });
 
+  describe("el jefe cambia los puntos mientras el empleado está en un paso", () => {
+    const releer = () => act(() => cliente.invalidateQueries({ queryKey: ["limpieza"] }));
+    /** En «Volante» (paso 2 de 3), con «Asientos» recién marcado. */
+    const enVolante = async () => {
+      fichaDe();
+      await titulo("Asientos");
+      pulsar("Hecho");
+      await titulo("Volante");
+      await waitFor(() => expect(bd.escrituras).toHaveLength(1));
+    };
+
+    it("añade uno y cambia el orden: se sigue en el mismo paso, con el foco donde estaba y lo marcado sin perder", async () => {
+      await enVolante();
+      const boton = screen.getByRole("button", { name: "Hecho" });
+      boton.focus();
+      bd.puntos = [punto("p-cristales", "Cristales", 1, { pide_foto: true }), punto("p-volante", "Volante", 2), punto("p-asientos", "Asientos", 3), punto("p-maletero", "Maletero", 4)];
+      await releer();
+      expect(await screen.findByText("Paso 2 de 4")).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1, name: "Volante" })).toBeInTheDocument();
+      await waitFor(() => expect(boton).toHaveFocus());
+
+      // «Asientos» ya está hecho: se pasa al nuevo, y el repaso dice lo que ha quedado atrás
+      pulsar("Hecho");
+      await titulo("Maletero");
+      pulsar("Hecho");
+      await titulo("Falta algo");
+      expect(screen.getByRole("button", { name: "Asientos Hecho" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Cristales Falta" })).toBeInTheDocument();
+      pulsar("Hacer lo que falta");
+      expect(await titulo("Cristales")).toBeInTheDocument();
+    });
+
+    it("da de baja otro punto: se sigue en el mismo paso", async () => {
+      await enVolante();
+      bd.puntos = PUNTOS.filter((p) => p.id !== "p-asientos");
+      await releer();
+      expect(await screen.findByText("Paso 1 de 2")).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1, name: "Volante" })).toBeInTheDocument();
+    });
+
+    it("da de baja el punto en el que está: va al repaso, con el foco en su título y lo marcado sin perder", async () => {
+      await enVolante();
+      screen.getByRole("button", { name: "Hecho" }).focus();
+      bd.puntos = PUNTOS.filter((p) => p.id !== "p-volante");
+      await releer();
+      const h1 = await titulo("Falta algo");
+      await waitFor(() => expect(h1).toHaveFocus());
+      expect(screen.getByRole("button", { name: "Asientos Hecho" })).toBeInTheDocument();
+      expect(screen.queryByText("Volante")).not.toBeInTheDocument();
+      pulsar("Hacer lo que falta");
+      expect(await titulo("Cristales")).toBeInTheDocument();
+      expect(bd.escrituras).toHaveLength(1);
+    });
+
+    it("con la foto recién hecha y aún subiendo, cambiar los puntos no la pierde", async () => {
+      bd.pausarSubida = true;
+      fichaDe({ limpieza_resultados: [r("p-asientos"), r("p-volante")] });
+      await titulo("Cristales");
+      hacerFoto();
+      await titulo("¿Se ve bien?");
+      await waitFor(() => expect(bd.liberar).toHaveLength(1));
+      bd.puntos = [punto("p-cristales", "Cristales", 0, { pide_foto: true }), ...PUNTOS.filter((p) => p.id === "p-volante")];
+      await releer();
+      expect(await screen.findByText("Paso 1 de 2")).toBeInTheDocument();
+      expect(screen.getByRole("img", { name: "Foto de Cristales" })).toHaveAttribute("src", expect.stringContaining("blob:"));
+      await liberar();
+      pulsar("Sí, vale");
+      await titulo("Ya está todo");
+      await waitFor(() => expect(screen.getByRole("button", { name: "He terminado" })).toBeEnabled());
+      expect(bd.subidas).toHaveLength(1);
+    });
+  });
+
   it("una limpieza de otro martes lo dice en los pasos, en el repaso y en «¡Listo!», que también dice qué coche va después", async () => {
     bd.cochesActivos = 1;
     // El mismo coche dos veces: el martes pasado y este

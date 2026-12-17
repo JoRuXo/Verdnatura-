@@ -25,6 +25,7 @@ import { usePorRevisar } from "../contador";
 import { DibujoCoche } from "../ilustraciones/DibujoCoche";
 import { AvisoAtencion, AvisoError, BandaSinConexion, Cargando, Vacio } from "./comunes";
 import { ESPACIO_DURO } from "./anuncios";
+import { FINAL_SEGURO } from "./zonasSeguras";
 
 // Esta semana (/limpieza): qué coche toca y entrar en él con un toque.
 // Diseño en docs/limpieza/DISENO.md §14.1 (y §2 para estados y orden); textos en TEXTOS.md §16.
@@ -261,7 +262,7 @@ const EstaSemana = () => {
   return (
     <>
       <BandaSinConexion visible={!enLinea}>{tx(idioma, "Sin conexión. Lo que ves puede no estar al día.", "No connection. This may not be up to date.")}</BandaSinConexion>
-      <main className="mx-auto max-w-3xl space-y-5 px-4 py-5 sm:py-6">
+      <main className={`mx-auto max-w-3xl space-y-5 px-4 pt-5 sm:pt-6 ${FINAL_SEGURO}`}>
         <SelectorIdioma />
         <div className="space-y-1">
           <h1 ref={h1} tabIndex={-1} className="text-[26px] font-bold leading-tight focus:outline-none">

@@ -438,12 +438,17 @@ export function useReasignar() {
 // Escritura
 // ---------------------------------------------------------------------------
 
+/** `foto_en`: cuándo se hizo la foto (va siempre con `ruta_foto`). */
+export type CambiosResultado = { hecho: boolean; ruta_foto?: string; foto_en?: string };
+
 /**
  * Guarda lo hecho en un punto. Solo manda las columnas que cambian: marcar una
  * casilla no borra la foto. Si la RLS no deja escribir, devuelve 0 filas: se
  * trata como falta de permiso (TEXTOS §8, nota 1).
+ * Devuelve la fila tal como ha quedado: si en ese punto ya había una foto más nueva (de otro
+ * móvil o de este), la base de datos se queda con esa y con su `hecho`, y la ruta devuelta es otra.
  */
-export async function guardarResultado(limpiezaId: string, puntoId: string, cambios: { hecho: boolean; ruta_foto?: string }): Promise<Resultado> {
+export async function guardarResultado(limpiezaId: string, puntoId: string, cambios: CambiosResultado): Promise<Resultado> {
   const { data, error } = await supabase
     .from("limpieza_resultados")
     .upsert({ limpieza_id: limpiezaId, punto_id: puntoId, ...cambios }, { onConflict: "limpieza_id,punto_id" })
@@ -593,7 +598,11 @@ if (typeof window !== "undefined") {
   });
 }
 
-type AlTerminar = (ok: boolean, codigo?: CodigoError) => void;
+/**
+ * `otraFoto`: la escritura ha ido bien, pero la base de datos se ha quedado con otra foto más
+ * nueva del mismo punto, y con su `hecho` (mejora 11). Es lo que se enseña.
+ */
+type AlTerminar = (ok: boolean, codigo?: CodigoError, otraFoto?: boolean) => void;
 
 /**
  * En el paso a paso el botón grande está siempre en el mismo sitio: al cambiar de pantalla no
@@ -630,14 +639,18 @@ export function useOperaciones(limpiezaId: string, yo: string) {
       const turno = ++ultimoTurno;
       turnos.set(clave, turno);
       const vigente = () => turnos.get(clave) === turno;
-      /** Escribe en la base de datos y lo enseña. false: otro guardado lo ha sustituido antes de escribir. */
-      const guardar = (cambios: { hecho: boolean; ruta_foto?: string }) =>
-        enCola(clave, async () => {
-          if (!vigente()) return false;
+      /**
+       * Escribe en la base de datos y enseña lo que ha quedado guardado (que puede ser otra foto).
+       * null: otro guardado lo ha sustituido antes de escribir.
+       */
+      const guardar = (cambios: CambiosResultado) =>
+        enCola(clave, async (): Promise<Resultado | null> => {
+          if (!vigente()) return null;
           const r = await guardarResultado(limpiezaId, puntoId, cambios);
-          if (cambios.ruta_foto) await firmarFotosLimpieza([cambios.ruta_foto]).catch((e) => console.warn("No se ha podido pedir la foto", e));
+          // Se firma la foto que ha quedado, no la enviada: si es otra, es la que se va a ver
+          if (cambios.ruta_foto && r.rutaFoto) await firmarFotosLimpieza([r.rutaFoto]).catch((e) => console.warn("No se ha podido pedir la foto", e));
           await guardado(r);
-          return true;
+          return r;
         });
       return { vigente, guardar };
     };
@@ -665,10 +678,17 @@ export function useOperaciones(limpiezaId: string, yo: string) {
       return hacer();
     };
 
-    /** La foto marca el punto: sube, guarda la ruta y `hecho` en una sola operación. */
+    /**
+     * La foto marca el punto: sube, guarda la ruta, su momento y `hecho` en una sola operación.
+     * Si al llegar (por ejemplo, al volver la red) ya hay otra más nueva, la base de datos se queda
+     * con ella y con su `hecho` sin dar error (mejora 11): termina bien, avisa con `otraFoto` y se
+     * ve lo que ha quedado (si alguien desmarcó el punto después, sigue sin hacer).
+     */
     const foto = (puntoId: string, archivo: File, alTerminar?: AlTerminar) => {
       const { vigente, guardar } = pedirTurno(puntoId);
       const vista = URL.createObjectURL(archivo);
+      // Cuándo se hizo: al recibir el archivo, no al subirlo ni al reintentar
+      const fotoEn = new Date().toISOString();
       let ruta: string | undefined;
       let intentos = 0;
       const hacer = async () => {
@@ -677,11 +697,13 @@ export function useOperaciones(limpiezaId: string, yo: string) {
         try {
           // Si ya se subió y falló al guardar, no se sube otra vez
           ruta ??= await subirFotoLimpieza(limpiezaId, archivo);
-          // Si entretanto se ha hecho otra, esta no se guarda: su archivo se borra solo a los 90 días (fotos_caducadas())
-          await guardar({ hecho: true, ruta_foto: ruta });
+          // Si entretanto se ha hecho otra en este móvil, esta no se guarda; si gana la de otro
+          // móvil, tampoco. Su archivo se borra solo a los 90 días (fotos_caducadas())
+          const r = await guardar({ hecho: true, ruta_foto: ruta, foto_en: fotoEn });
           if (!vigente()) return;
           poner(limpiezaId, puntoId, null);
-          alTerminar?.(true);
+          // Cualquier ruta distinta de la enviada (también vacía): esta foto no ha quedado
+          alTerminar?.(true, undefined, !!r && r.rutaFoto !== ruta);
         } catch (e) {
           const codigo = await codigoEnFicha(e, limpiezaId, yo);
           if (!vigente()) return;

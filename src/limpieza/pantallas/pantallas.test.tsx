@@ -33,6 +33,8 @@ const bd = vi.hoisted(() => ({
   alFallarSubida: null as null | (() => void),
   alCambiarSesion: null as null | ((evento: string) => void),
   pausarResultados: false,
+  /** Fallo forzado al guardar un punto (limpieza_resultados). */
+  errorResultados: null as unknown,
   /** La subida de una foto se queda esperando hasta `liberar`. */
   pausarSubida: false,
   liberar: [] as (() => void)[],
@@ -99,12 +101,19 @@ vi.mock("@/integrations/supabase/client", () => {
     }
     if (q.tabla === "limpiezas") return bd.errorSemana ? { data: null, error: bd.errorSemana } : { data: structuredClone(filtrar(bd.limpiezas, q.filtros)), error: null };
     if (q.tabla === "limpieza_resultados") {
-      const datos = q.datos as { limpieza_id: string; punto_id: string; hecho: boolean; ruta_foto?: string };
+      const datos = q.datos as { limpieza_id: string; punto_id: string; hecho: boolean; ruta_foto?: string; foto_en?: string };
       bd.escrituras.push({ tabla: q.tabla, op: q.op, datos });
+      if (bd.errorResultados) return { data: null, error: bd.errorResultados };
       const fila = bd.limpiezas.find((l) => l.id === datos.limpieza_id);
       const resultados = (fila?.limpieza_resultados ?? []) as Fila[];
       const antes = resultados.find((r) => r.punto_id === datos.punto_id);
       const nuevo = { ...antes, ...datos, ruta_foto: datos.ruta_foto ?? antes?.ruta_foto ?? null, created_at: "", updated_at: "" };
+      // La foto más nueva gana (mejora 11, trigger de la base de datos): una foto con `foto_en`
+      // anterior (o sin ella) a la guardada no cambia la fila, y no da error. Se conservan la ruta,
+      // `foto_en` y también `hecho`: una foto vieja en cola no vuelve a marcar un punto desmarcado
+      if (datos.ruta_foto && antes?.foto_en && (!datos.foto_en || datos.foto_en < String(antes.foto_en))) {
+        Object.assign(nuevo, { ruta_foto: antes.ruta_foto, foto_en: antes.foto_en, hecho: antes.hecho });
+      }
       if (fila) fila.limpieza_resultados = [...resultados.filter((r) => r !== antes), nuevo];
       const respuesta = { data: [{ punto_id: nuevo.punto_id, hecho: nuevo.hecho, ruta_foto: nuevo.ruta_foto }], error: null };
       if (bd.pausarResultados) return new Promise((r) => bd.liberar.push(() => r(respuesta)));
@@ -241,7 +250,7 @@ const punto = (pid: string, nombre: string, orden: number, o: Fila = {}): Fila =
 const PUNTOS = [punto("p-volante", "Volante", 2), punto("p-asientos", "Asientos", 1), punto("p-cristales", "Cristales", 3, { pide_foto: true })];
 
 /** Para cambiar de pantalla sin tocar nada de ella (como el botón atrás) y para releer como el tiempo real. */
-let irA: (ruta: string) => void = () => {};
+let irA: (ruta: string, opciones?: { state?: unknown }) => void = () => {};
 let cliente: QueryClient;
 
 function Donde() {
@@ -288,6 +297,7 @@ beforeEach(() => {
     columnas: [],
     alFallarSubida: null,
     pausarResultados: false,
+    errorResultados: null,
     pausarSubida: false,
     liberar: [],
     escrituras: [],
@@ -625,6 +635,105 @@ describe("ficha del coche, paso a paso", () => {
     expect(bd.escrituras.map((e) => (e.datos as Fila).ruta_foto)).toEqual([bd.subidas[0]]);
     pulsar("Sí, vale");
     await waitFor(() => expect(screen.getByRole("button", { name: "He terminado" })).toBeEnabled());
+  });
+
+  describe("la foto más nueva gana (mejora 11)", () => {
+    const OTRA = `${id(1)}/otro-movil.jpg`;
+    it.each([
+      ["es", "Foto de Cristales: ya había una más nueva y se ha quedado esa.", "¿Se ve bien?", "Sí, vale", "Ya está todo", "He terminado", "Cristales Hecho", "Foto de Cristales"],
+      ["en", "Photo of Cristales: a newer one was already saved, so we kept it.", "Does it look good?", "Yes, good", "All finished", "I have finished", "Cristales Done", "Photo of Cristales"],
+    ] as const)(
+      "una foto más vieja que llega tarde no se guarda: termina bien, avisa una vez y enseña la que ha quedado (%s)",
+      async (idioma, aviso, bien, vale, repaso, terminar, fila, alt) => {
+        act(() => cambiarIdioma(idioma));
+        bd.pausarSubida = true;
+        fichaDe({ limpieza_resultados: [r("p-asientos"), r("p-volante")] });
+        await titulo("Cristales");
+        hacerFoto();
+        await titulo(bien);
+        await waitFor(() => expect(bd.liberar).toHaveLength(1));
+        // Mientras esta sube (por ejemplo, sin red), desde otro móvil se guarda una foto hecha después
+        const guardada = bd.limpiezas[0];
+        guardada.limpieza_resultados = [...(guardada.limpieza_resultados as Fila[]), { ...r("p-cristales", OTRA), foto_en: new Date(Date.now() + 60_000).toISOString() }];
+        await liberar();
+        await waitFor(() => expect(toast).toHaveBeenCalledWith(aviso, expect.objectContaining({ position: "top-center" })));
+        // La escritura llevaba la ruta y su momento; la base de datos se ha quedado con la otra, sin error
+        const datos = bd.escrituras[0].datos as Fila;
+        expect(datos).toMatchObject({ hecho: true, ruta_foto: bd.subidas[0], foto_en: expect.any(String) });
+        expect((guardada.limpieza_resultados as Fila[]).find((x) => x.punto_id === "p-cristales")?.ruta_foto).toBe(OTRA);
+        // Ni «guardada» ni un fallo que reintentar
+        expect(document.querySelector('p[aria-live="polite"]')?.textContent).toBe("");
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+        pulsar(vale);
+        await titulo(repaso);
+        await waitFor(() => expect(screen.getByRole("button", { name: terminar })).toBeEnabled());
+        pulsar(fila);
+        await titulo("Cristales");
+        expect(await screen.findByRole("img", { name: alt })).toHaveAttribute("src", `https://fotos.example.com/${OTRA}`);
+        // Una sola vez
+        expect(toast).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it("si la más nueva está desmarcada, la vieja no vuelve a marcar el punto: sale que falta, sin foto, y avisa igual", async () => {
+      bd.pausarSubida = true;
+      fichaDe({ limpieza_resultados: [r("p-asientos"), r("p-volante")] });
+      await titulo("Cristales");
+      hacerFoto();
+      await titulo("¿Se ve bien?");
+      await waitFor(() => expect(bd.liberar).toHaveLength(1));
+      // Después de esta foto, alguien guardó otra y luego desmarcó el punto
+      const guardada = bd.limpiezas[0];
+      guardada.limpieza_resultados = [...(guardada.limpieza_resultados as Fila[]), { ...r("p-cristales", OTRA), hecho: false, foto_en: new Date(Date.now() + 60_000).toISOString() }];
+      await liberar();
+      await waitFor(() => expect(toast).toHaveBeenCalledWith("Foto de Cristales: ya había una más nueva y se ha quedado esa.", expect.anything()));
+      expect(bd.escrituras[0].datos).toMatchObject({ hecho: true, ruta_foto: bd.subidas[0] });
+      expect((guardada.limpieza_resultados as Fila[]).find((x) => x.punto_id === "p-cristales")).toMatchObject({ hecho: false, ruta_foto: OTRA });
+      expect(document.querySelector('p[aria-live="polite"]')?.textContent).toBe("");
+      pulsar("Sí, vale");
+      // Lo que ha quedado es «sin hacer»: falta, no deja enviar y se puede hacer otra
+      expect(await titulo("Falta algo")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "He terminado" })).not.toBeInTheDocument();
+      pulsar("Cristales Falta");
+      await titulo("Cristales");
+      expect(screen.getByRole("button", { name: "Hacer foto" })).toBeInTheDocument();
+      expect(screen.queryByRole("img", { name: "Foto de Cristales" })).not.toBeInTheDocument();
+      expect(screen.queryByText("Ya está hecho")).not.toBeInTheDocument();
+      expect(toast).toHaveBeenCalledTimes(1);
+    });
+
+    it("si la suya es la más nueva, se guarda como siempre y no avisa", async () => {
+      fichaDe({ limpieza_resultados: [r("p-asientos"), r("p-volante"), { ...r("p-cristales", OTRA), foto_en: new Date(Date.now() - 60_000).toISOString() }] });
+      await titulo("Ya está todo");
+      pulsar("Cristales Hecho");
+      await titulo("Cristales");
+      const region = document.querySelector<HTMLElement>('p[aria-live="polite"]')!;
+      hacerFoto();
+      await waitFor(() => expect(region.textContent).toBe("Foto de Cristales guardada"));
+      expect((bd.limpiezas[0].limpieza_resultados as Fila[]).find((x) => x.punto_id === "p-cristales")?.ruta_foto).toBe(bd.subidas[0]);
+      expect(toast).not.toHaveBeenCalled();
+    });
+
+    it("foto_en es el momento de la foto: se manda con la ruta y no cambia al reintentar", async () => {
+      fichaDe({ limpieza_resultados: [r("p-asientos"), r("p-volante")] });
+      await titulo("Cristales");
+      bd.errorResultados = { message: "TypeError: Failed to fetch" };
+      const antes = new Date().toISOString();
+      hacerFoto();
+      const despues = new Date().toISOString();
+      await screen.findByRole("button", { name: "Reintentar la foto de Cristales" });
+      // Pasa el tiempo antes de reintentar: el momento sigue siendo el de la foto
+      await act(() => new Promise((ok) => setTimeout(ok, 30)));
+      bd.errorResultados = null;
+      pulsar("Reintentar la foto de Cristales");
+      await waitFor(() => expect(bd.escrituras).toHaveLength(2));
+      const [primera, segunda] = bd.escrituras.map((e) => e.datos as Fila);
+      expect(String(primera.foto_en) >= antes && String(primera.foto_en) <= despues).toBe(true);
+      expect(segunda).toMatchObject({ ruta_foto: primera.ruta_foto, foto_en: primera.foto_en });
+      // Ya subida: al reintentar no se vuelve a subir
+      expect(bd.subidas).toHaveLength(1);
+      await waitFor(() => expect(document.querySelector('p[aria-live="polite"]')).toHaveTextContent("Foto de Cristales guardada"));
+    });
   });
 
   it("un doble toque en «Hecho» no marca también el paso siguiente", async () => {
@@ -1507,6 +1616,48 @@ describe("cola de revisión del jefe", () => {
     expect(await screen.findByText("2 limpiezas por revisar")).toBeInTheDocument();
   });
 
+  it("sin red y sin nada en memoria: «No hay conexión», ni lista vacía ni error; al volver la red carga sola (mejora 12)", async () => {
+    bd.limpiezas = [enviada(1)];
+    const red = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    act(() => onlineManager.setOnline(false));
+    try {
+      abrir("/");
+      act(() => irA("/limpieza/revisar"));
+      expect(await screen.findByText("No hay conexión y no se puede abrir la lista. Vuelve a probar cuando vuelva la red.")).toBeInTheDocument();
+      expect(screen.queryByText("No hay nada por revisar")).not.toBeInTheDocument();
+      expect(screen.queryByText(/No se ha podido cargar/)).not.toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1, name: "Por revisar" })).toHaveFocus();
+      red.mockReturnValue(true);
+      act(() => void window.dispatchEvent(new Event("online")));
+      expect(await screen.findByRole("heading", { level: 1, name: "Por revisar (1)" })).toBeInTheDocument();
+      expect(screen.queryByText(/No hay conexión/)).not.toBeInTheDocument();
+    } finally {
+      red.mockRestore();
+      act(() => onlineManager.setOnline(true));
+    }
+  });
+
+  it("al volver de una revisión sin red: tras «Volver a probar», el foco va a la fila de ese coche, no se pierde", async () => {
+    bd.limpiezas = [enviada(1), enviada(2, { limpiado_en: HACE_UNA_HORA })];
+    const red = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    act(() => onlineManager.setOnline(false));
+    try {
+      abrir("/");
+      act(() => irA("/limpieza/revisar", { state: { desde: id(1) } }));
+      await screen.findByText(/^No hay conexión y no se puede abrir la lista/);
+      expect(screen.getByRole("heading", { level: 1, name: "Por revisar" })).toHaveFocus();
+      red.mockReturnValue(true);
+      const boton = screen.getByRole("button", { name: "Volver a probar" });
+      // Como al tocarlo: el foco está en el botón, que desaparece al cargar
+      boton.focus();
+      fireEvent.click(boton);
+      await waitFor(() => expect(document.querySelector(`[data-limpieza="${id(1)}"]`)).toHaveFocus());
+    } finally {
+      red.mockRestore();
+      act(() => onlineManager.setOnline(true));
+    }
+  });
+
   it("el empleado de limpieza no entra: vuelve a Esta semana", async () => {
     bd.rol = "limpieza";
     bd.yo = "p-empleado";
@@ -1555,6 +1706,51 @@ describe("revisión de un coche", () => {
     expect(within(foto).getByRole("img")).toHaveAccessibleName(/^Cristales, Coche 1, martes \d+ de \w+$/);
     expect(screen.getByText("Puntos sin foto, hechos: Asientos y Volante.")).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Secciones de Limpieza" })).not.toBeInTheDocument();
+  });
+
+  it("sin red y sin nada en memoria no dice que no existe: dice «No hay conexión» y carga sola al volver la red (mejora 12)", async () => {
+    const red = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    act(() => onlineManager.setOnline(false));
+    try {
+      abrir("/");
+      act(() => irA(`/limpieza/revisar/${id(1)}`));
+      expect(await screen.findByText("No hay conexión y no se puede abrir la revisión. Vuelve a probar cuando vuelva la red.")).toBeInTheDocument();
+      expect(screen.queryByText(/no existe/)).not.toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1, name: "Revisión del coche" })).toHaveFocus();
+      expect(screen.getByRole("button", { name: "Volver a probar" })).toBeInTheDocument();
+      // Sin datos no hay botones de revisar
+      expect(screen.queryByRole("button", { name: "Rechazar" })).not.toBeInTheDocument();
+      // Vuelve la red: el navegador avisa y carga sola, sin tocar nada
+      red.mockReturnValue(true);
+      act(() => void window.dispatchEvent(new Event("online")));
+      await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Coche 1" })).toHaveFocus());
+      expect(aprobar()).toHaveTextContent("Aprobar");
+    } finally {
+      red.mockRestore();
+      act(() => onlineManager.setOnline(true));
+    }
+  });
+
+  it("sin red y sin datos, «Volver a probar» carga aunque el navegador no avise de que volvió la red", async () => {
+    const red = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    act(() => onlineManager.setOnline(false));
+    try {
+      abrir("/");
+      act(() => irA(`/limpieza/revisar/${id(2)}`));
+      await screen.findByText(/^No hay conexión/);
+      red.mockReturnValue(true);
+      fireEvent.click(screen.getByRole("button", { name: "Volver a probar" }));
+      await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Coche 2" })).toHaveFocus());
+    } finally {
+      red.mockRestore();
+      act(() => onlineManager.setOnline(true));
+    }
+  });
+
+  it("una que de verdad no existe lo sigue diciendo", async () => {
+    abrir(`/limpieza/revisar/${id(9)}`);
+    expect(await screen.findByRole("heading", { level: 1, name: "Esta limpieza no existe o no la puedes ver." })).toBeInTheDocument();
+    expect(screen.queryByText(/No hay conexión/)).not.toBeInTheDocument();
   });
 
   it("una ya aprobada con las fotos borradas a los 90 días se sigue viendo y lo dice", async () => {
@@ -1944,17 +2140,27 @@ describe("revisión de un coche", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Coche 3" })).toBeInTheDocument();
   });
 
-  it("el aviso con «Deshacer» sale arriba, bajo la cabecera, y su botón mide 44 px", async () => {
-    const medir = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ bottom: 110, height: 110 } as DOMRect);
+  it.each([
+    // 110 px de cabecera + 8 de aire - 32 que ya separa Sonner a 1024 px
+    ["sin zona segura", 0, 86],
+    // En el iPhone (viewport-fit=cover) Sonner separa la zona segura de arriba si es mayor: 110 + 8 - 47
+    ["con la zona segura de un iPhone", 47, 71],
+  ])("el aviso con «Deshacer» sale arriba, bajo la cabecera, y su botón mide 44 px (%s)", async (_caso, zona, margen) => {
+    const medir = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        return (this.dataset.zonaSegura ? { bottom: zona, height: zona } : { bottom: 110, height: 110 }) as DOMRect;
+      });
     try {
       abrir(`/limpieza/revisar/${id(1)}`);
       await screen.findByRole("heading", { level: 1, name: "Coche 1" });
       fireEvent.click(aprobar());
       expect(toast.success).toHaveBeenCalledWith(
         "Coche 1 aprobado",
-        // 110 px de cabecera + 8 de aire - 32 que ya separa Sonner a 1024 px
-        expect.objectContaining({ position: "top-center", style: { marginTop: 86 }, actionButtonStyle: expect.objectContaining({ height: 44 }) }),
+        expect.objectContaining({ position: "top-center", style: { marginTop: margen }, actionButtonStyle: expect.objectContaining({ height: 44 }) }),
       );
+      // La sonda que mide la zona segura no se queda en la página
+      expect(document.querySelector("[data-zona-segura]")).toBeNull();
     } finally {
       medir.mockRestore();
     }

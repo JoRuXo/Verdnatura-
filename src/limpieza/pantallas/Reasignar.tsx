@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { candidatosReasignar, codigoDeError, etiquetaPersona, MENSAJES, reasignarCambioLaLimpieza, type Limpieza, type Persona } from "../modelo";
 import { useReasignar } from "../useLimpieza";
 import { avisoArriba } from "../avisos";
+import { ALTO_DIALOGO } from "./zonasSeguras";
 
 // Reasignar una limpieza rechazada cuyo autor ya no tiene acceso (M5). Diseño en
 // docs/limpieza/DISENO.md §12; textos en TEXTOS.md §14. Solo el jefe. La interfaz
@@ -79,7 +80,7 @@ function DialogoReasignar({
       }}
     >
       <DialogContent
-        className="max-h-[90dvh] max-w-md overflow-y-auto"
+        className={`max-w-md overflow-y-auto ${ALTO_DIALOGO}`}
         onOpenAutoFocus={() => {
           terminado.current = false;
           setElegida("");

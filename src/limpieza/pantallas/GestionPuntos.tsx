@@ -35,6 +35,7 @@ import {
 import { aZona, NOMBRE_ZONA, ZONAS, type Zona } from "../ilustraciones/catalogo";
 import { AvisoError, Vacio } from "./comunes";
 import { BotonesOrden, DESACTIVADO, DialogoBaja, Grupo, MenuFila, OPCION, OPCION_PELIGRO } from "./GestionComunes";
+import { ALTO_DIALOGO } from "./zonasSeguras";
 
 // Gestión > Puntos de limpieza (DISENO §7.2, TEXTOS §7): la lista de cada coche.
 // Un punto es común (coche_id vacío) o propio de un coche, y puede pedir foto.
@@ -150,7 +151,7 @@ function DialogoPunto({
   return (
     <Dialog open={abierto} onOpenChange={(a) => !a && !guardando && onCerrar()}>
       <DialogContent
-        className="max-h-[90dvh] max-w-md overflow-y-auto"
+        className={`max-w-md overflow-y-auto ${ALTO_DIALOGO}`}
         aria-describedby={undefined}
         onEscapeKeyDown={noCerrar}
         onInteractOutside={noCerrar}

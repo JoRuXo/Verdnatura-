@@ -38,7 +38,7 @@ export function BarraEdicion({
   onTerminar,
 }: Props) {
   return (
-    <div className="pointer-events-auto absolute bottom-3 left-1/2 z-20 w-[min(96vw,44rem)] -translate-x-1/2 animate-in fade-in slide-in-from-bottom-4 duration-500">
+    <div className="pointer-events-auto absolute bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-1/2 z-20 w-[min(96vw,44rem)] -translate-x-1/2 animate-in fade-in slide-in-from-bottom-4 duration-500">
       <div className="flex items-center gap-1.5 rounded-xl border bg-card/95 p-2 shadow-xl backdrop-blur sm:gap-2">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

@@ -597,3 +597,17 @@ Solo los ve esa cuenta. Sustituyen al texto normal cuando este no sería verdad 
 | Ficha y repaso de una que devolvió quien mira | La devolviste tú | You sent it back |
 | Repaso, coche sin puntos: título | Faltan los puntos | No cleaning steps |
 | Repaso, coche sin puntos: texto | Este coche no tiene puntos de limpieza activos. Añádelos en Gestión. | This vehicle has no active cleaning steps. Add them in Gestión. |
+
+---
+
+## 18. Ronda 2, fase 4: móvil (R4)
+
+Textos nuevos de las mejoras 11 y 12. La revisión y su lista solo están en español (sección 16).
+
+| Dónde | Español | Inglés |
+|---|---|---|
+| Aviso arriba (y región `polite` de Sonner), una vez, cuando una foto llega tarde y la base de datos se queda con otra más nueva del mismo punto (mejora 11). No se dice de dónde viene: puede ser de otro móvil o del mismo. Sustituye a «Foto de {punto} guardada»; no es un error: se ve lo que ha quedado | Foto de {punto}: ya había una más nueva y se ha quedado esa. | Photo of {punto}: a newer one was already saved, so we kept it. |
+| Revisión de un coche sin red ni datos (mejora 12). Título «Revisión del coche» y botón «Volver a probar» | No hay conexión y no se puede abrir la revisión. Vuelve a probar cuando vuelva la red. | (solo en español) |
+| Lista «Por revisar» sin red ni datos (mejora 12). Botón «Volver a probar» | No hay conexión y no se puede abrir la lista. Vuelve a probar cuando vuelva la red. | (solo en español) |
+
+Ejemplo: «Foto de Cristales: ya había una más nueva y se ha quedado esa.». Con el mismo patrón que la ficha sin red (sección 16): se dice qué pasa y qué hacer, sin decir que no existe ni culpar a nadie.

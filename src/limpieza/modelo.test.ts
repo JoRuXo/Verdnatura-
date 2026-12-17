@@ -463,7 +463,7 @@ describe("filas de la base de datos", () => {
       created_at: "",
       updated_at: "",
       coches: { id: "c-1", nombre: "Coche 1", nombre_en: "Vehicle 1", ilustracion: "carretilla", alias: "C-01", orden: 1, activo: true },
-      limpieza_resultados: [{ limpieza_id: "l-1", punto_id: "p-1", hecho: true, ruta_foto: "l-1/a.jpg", created_at: "2026-12-08T09:30:00Z", updated_at: "2026-12-08T09:31:00Z" }],
+      limpieza_resultados: [{ limpieza_id: "l-1", punto_id: "p-1", hecho: true, ruta_foto: "l-1/a.jpg", foto_en: "2026-12-08T09:29:00Z", created_at: "2026-12-08T09:30:00Z", updated_at: "2026-12-08T09:31:00Z" }],
     });
     expect(l.estado).toBe("rechazada");
     expect(l.coche).toEqual({ id: "c-1", nombre: "Coche 1", nombreEn: "Vehicle 1", ilustracion: "carretilla", alias: "C-01", orden: 1, activo: true });

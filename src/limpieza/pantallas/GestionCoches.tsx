@@ -35,6 +35,7 @@ import { aIlustracion, ILUSTRACIONES, NOMBRE_ILUSTRACION, type Ilustracion } fro
 import { DibujoCoche } from "../ilustraciones/DibujoCoche";
 import { AvisoError, Vacio } from "./comunes";
 import { BotonesOrden, DESACTIVADO, DialogoBaja, Grupo, MenuFila, OPCION, OPCION_PELIGRO } from "./GestionComunes";
+import { ALTO_DIALOGO } from "./zonasSeguras";
 
 // Gestión > Coches (DISENO §7.1, TEXTOS §7): alta, edición, orden y baja.
 // Dar de baja pone activo = false: no se borra nada y el historial se conserva.
@@ -123,7 +124,7 @@ function DialogoCoche({
   return (
     <Dialog open={abierto} onOpenChange={(a) => !a && !guardando && onCerrar()}>
       <DialogContent
-        className="max-h-[90dvh] max-w-md overflow-y-auto"
+        className={`max-w-md overflow-y-auto ${ALTO_DIALOGO}`}
         aria-describedby={undefined}
         onEscapeKeyDown={noCerrar}
         onInteractOutside={noCerrar}

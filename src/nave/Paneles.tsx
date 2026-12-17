@@ -29,7 +29,7 @@ function PanelLateral({ id, children }: { id: string; children: ReactNode }) {
       key={id}
       className={cn(
         "absolute z-20 overflow-y-auto rounded-xl border bg-card/95 p-4 shadow-xl backdrop-blur",
-        "inset-x-3 bottom-3 max-h-[60dvh] sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-32 sm:max-h-[calc(100dvh-9rem)] sm:w-[22rem]",
+        "inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] max-h-[60dvh] sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-32 sm:max-h-[calc(100dvh-9rem)] sm:w-[22rem]",
         "animate-in fade-in slide-in-from-bottom-6 duration-700 sm:slide-in-from-bottom-0 sm:slide-in-from-right-6",
       )}
     >
@@ -202,7 +202,7 @@ export function PanelZona({
     <Dialog open onOpenChange={(abierta) => !abierta && onVolver()}>
       <DialogContent
         className={cn(
-          "flex max-h-[92dvh] w-[calc(100vw-1rem)] max-w-4xl flex-col gap-0 overflow-hidden rounded-xl p-0 sm:max-h-[88dvh]",
+          "flex max-h-[92dvh] w-[calc(100vw-1rem-env(safe-area-inset-left)-env(safe-area-inset-right))] max-w-4xl flex-col gap-0 overflow-hidden rounded-xl p-0 sm:max-h-[88dvh]",
           "[&>button:last-child]:right-3 [&>button:last-child]:top-3",
         )}
         // Esc mientras se escribe solo deja lo que había; no cierra la ventana

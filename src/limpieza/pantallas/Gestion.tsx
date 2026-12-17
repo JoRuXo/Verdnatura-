@@ -8,6 +8,7 @@ import { ESPACIO_DURO } from "./anuncios";
 import { SubEnlace } from "./GestionComunes";
 import { GestionCoches } from "./GestionCoches";
 import { GestionPuntos } from "./GestionPuntos";
+import { FINAL_SEGURO } from "./zonasSeguras";
 
 // Gestión de Limpieza (/limpieza/gestion y /limpieza/gestion/puntos), solo admin.
 // Diseño en docs/limpieza/DISENO.md §7 y §11; textos en TEXTOS.md §7.
@@ -59,7 +60,7 @@ function PantallaGestion() {
   return (
     <>
       <BandaSinConexion visible={!enLinea}>Sin conexión. Lo que ves puede no estar al día.</BandaSinConexion>
-      <main className="mx-auto max-w-3xl space-y-5 px-4 py-5 sm:py-6">
+      <main className={`mx-auto max-w-3xl space-y-5 px-4 pt-5 sm:pt-6 ${FINAL_SEGURO}`}>
         <h1 id="gestion-titulo" ref={h1} tabIndex={-1} className="text-2xl font-bold focus:outline-none">
           Gestión de Limpieza
         </h1>

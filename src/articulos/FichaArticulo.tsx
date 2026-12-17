@@ -195,7 +195,7 @@ export function FichaArticulo({ inicial, esNuevo, anadirEn, elementos, categoria
 
   return (
     <Sheet open onOpenChange={(abierto) => !abierto && cancelar()}>
-      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-lg">
+      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 pr-[env(safe-area-inset-right)] sm:max-w-lg">
         <SheetHeader className="border-b py-4 pl-5 pr-14 text-left sm:pl-5 sm:pr-14">
           <SheetTitle>{esNuevo ? "Nuevo artículo" : a.nombre || "Artículo"}</SheetTitle>
           <SheetDescription className="flex flex-wrap items-center gap-2">
@@ -537,7 +537,7 @@ export function FichaArticulo({ inicial, esNuevo, anadirEn, elementos, categoria
           )}
         </div>
 
-        <div className="flex items-center gap-2 border-t px-5 py-3">
+        <div className="flex items-center gap-2 border-t px-5 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
           {/* Borrar artículos es cosa de administradores */}
           {!esNuevo && esAdmin && (
             <Button variant="ghost" size="sm" className="gap-1.5 text-destructive hover:text-destructive" onClick={() => setConfirmarBorrado(true)}>

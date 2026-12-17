@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { onlineManager } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { CircleCheck, CircleX, ImageOff, Loader2, Lock, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -36,6 +36,7 @@ import {
   type Resultado,
 } from "../modelo";
 import { urlFotoLimpieza } from "../fotos";
+import { avisoArriba, DURACION_FALLO_MS } from "../avisos";
 import {
   hayCambiosSinGuardar,
   hayGuardadosEnCurso,
@@ -47,7 +48,7 @@ import {
   type Operacion,
 } from "../useLimpieza";
 import { DibujoCoche } from "../ilustraciones/DibujoCoche";
-import { AvisoError, Banda, BandaSinConexion, Cargando, Distintivos, EnlaceVolver, FalloPunto, FotoQueNoCarga } from "./comunes";
+import { AvisoError, AvisoSinRed, Banda, BandaSinConexion, Cargando, Distintivos, EnlaceVolver, FalloPunto, FotoQueNoCarga } from "./comunes";
 import { useEstadoFotos, useFocoEnFoto, type Fotos } from "./useEstadoFotos";
 import { ESPACIO_DURO } from "./anuncios";
 import type { VueltaASemana } from "./EstaSemana";
@@ -55,6 +56,7 @@ import type { IdaDesdeHistorial, VueltaAHistorial } from "./Historial";
 import { Listo } from "./Listo";
 import { PasoAPaso } from "./PasoAPaso";
 import { AvisoReasignar } from "./Reasignar";
+import { FINAL_SEGURO, TAMANO_VISOR } from "./zonasSeguras";
 
 // Ficha del coche (/limpieza/ficha/:limpiezaId). Si se puede editar, el paso a paso
 // (PasoAPaso.tsx) y, al terminar, la pantalla verde (Listo.tsx). Si no (enviada, aprobada
@@ -305,7 +307,17 @@ function Ficha({ limpiezaId }: { limpiezaId: string }) {
   };
   const alFoto = (p: Punto, archivo: File) => {
     const nombre = nombreEn(p, idioma);
-    void foto(p.id, archivo, (ok) => ok && anunciar(tx(idioma, `Foto de ${nombre} guardada`, `Photo of ${nombre} saved`)));
+    void foto(p.id, archivo, (ok, _codigo, otraFoto) => {
+      if (!ok) return;
+      // Ya había una más nueva (mejora 11; de otro móvil o de este): se ve lo que ha quedado y se dice una vez.
+      // En un aviso (Sonner lo anuncia en su región polite): puede llegar con el empleado en otro paso o en otra pantalla
+      if (otraFoto)
+        toast(tx(idioma, `Foto de ${nombre}: ya había una más nueva y se ha quedado esa.`, `Photo of ${nombre}: a newer one was already saved, so we kept it.`), {
+          ...avisoArriba(),
+          duration: DURACION_FALLO_MS,
+        });
+      else anunciar(tx(idioma, `Foto de ${nombre} guardada`, `Photo of ${nombre} saved`));
+    });
   };
 
   const alEnviar = async () => {
@@ -360,16 +372,9 @@ function Ficha({ limpiezaId }: { limpiezaId: string }) {
         <h1 ref={h1} tabIndex={-1} className="text-2xl font-bold focus:outline-none">
           {tituloFicha}
         </h1>
-        <AvisoError
-          accion={tx(idioma, "Volver a probar", "Try again")}
-          onAccion={() => {
-            // Por si el navegador no avisó de que volvió la red: con ella, la consulta sigue sola
-            onlineManager.setOnline(navigator.onLine);
-            void ficha.refetch();
-          }}
-        >
+        <AvisoSinRed onReintentar={() => void ficha.refetch()}>
           {tx(idioma, "No hay conexión y no se puede abrir el coche. Vuelve a probar cuando vuelva la red.", "No connection, so the vehicle cannot be opened. Try again when the network is back.")}
-        </AvisoError>
+        </AvisoSinRed>
       </>
     );
   } else if (!l) {
@@ -505,7 +510,7 @@ function Ficha({ limpiezaId }: { limpiezaId: string }) {
           onEnviar={() => void alEnviar()}
         />
       ) : (
-        <main className="mx-auto max-w-3xl space-y-5 px-4 py-5 sm:py-6">
+        <main className={`mx-auto max-w-3xl space-y-5 px-4 pt-5 sm:pt-6 ${FINAL_SEGURO}`}>
           <EnlaceVolver {...salidaA} />
           {contenido}
         </main>
@@ -520,7 +525,7 @@ function Ficha({ limpiezaId }: { limpiezaId: string }) {
             e.preventDefault();
             (origenFoto.current?.isConnected ? origenFoto.current : h1.current)?.focus();
           }}
-          className="flex max-h-[92dvh] w-[calc(100vw-1rem)] max-w-3xl flex-col gap-0 overflow-hidden overscroll-contain rounded-xl p-0 sm:max-h-[88dvh] [&>button:last-child]:right-3 [&>button:last-child]:top-3"
+          className={`flex max-w-3xl flex-col gap-0 overflow-hidden overscroll-contain rounded-xl p-0 [&>button:last-child]:right-3 [&>button:last-child]:top-3 ${TAMANO_VISOR}`}
         >
           <header className="border-b px-5 pb-3 pt-4">
             <DialogTitle className="pr-14 text-xl font-semibold">{fotoGrande?.punto}</DialogTitle>

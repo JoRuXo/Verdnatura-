@@ -116,7 +116,7 @@ export function PanelEdicion({ elemento: e, categorias, onCambiar, onRegistrar, 
       key={e.id}
       className={cn(
         "absolute z-20 flex flex-col rounded-xl border bg-card/95 shadow-xl backdrop-blur",
-        "inset-x-3 bottom-24 max-h-[55dvh] sm:inset-x-auto sm:bottom-24 sm:right-4 sm:top-32 sm:max-h-none sm:w-80",
+        "inset-x-3 bottom-[calc(6rem+env(safe-area-inset-bottom))] max-h-[55dvh] sm:inset-x-auto sm:bottom-[calc(6rem+env(safe-area-inset-bottom))] sm:right-4 sm:top-32 sm:max-h-none sm:w-80",
         "animate-in fade-in slide-in-from-bottom-6 duration-500 sm:slide-in-from-bottom-0 sm:slide-in-from-right-6",
       )}
     >

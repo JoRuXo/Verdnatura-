@@ -31,6 +31,7 @@ import { useCochesHistorial, useHistorialLimpieza, usePrimeraSemana } from "../u
 import { AvisoError, BandaSinConexion, Cargando, Distintivos, Vacio } from "./comunes";
 import { ESPACIO_DURO } from "./anuncios";
 import { InformeMensual } from "./InformeMensual";
+import { FINAL_SEGURO } from "./zonasSeguras";
 
 // Historial de Limpieza (/limpieza/historial): lo ven el jefe y el empleado. Diseño en
 // docs/limpieza/DISENO.md §6, §12.3 y §13; textos en TEXTOS.md §6, §14 y §15. Filtros en la
@@ -241,7 +242,7 @@ const Historial = () => {
   return (
     <>
       <BandaSinConexion visible={!enLinea}>{tx(idioma, "Sin conexión. Lo que ves puede no estar al día.", "No connection. This may not be up to date.")}</BandaSinConexion>
-      <main className="mx-auto max-w-3xl space-y-5 px-4 py-5 sm:py-6">
+      <main className={`mx-auto max-w-3xl space-y-5 px-4 pt-5 sm:pt-6 ${FINAL_SEGURO}`}>
         <h1 ref={h1} tabIndex={-1} className="text-2xl font-bold focus:outline-none">
           {tx(idioma, "Historial de Limpieza", "Cleaning history")}
         </h1>

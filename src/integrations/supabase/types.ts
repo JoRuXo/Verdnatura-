@@ -437,6 +437,7 @@ export type Database = {
       limpieza_resultados: {
         Row: {
           created_at: string
+          foto_en: string | null
           hecho: boolean
           limpieza_id: string
           punto_id: string
@@ -445,6 +446,7 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          foto_en?: string | null
           hecho?: boolean
           limpieza_id: string
           punto_id: string
@@ -453,6 +455,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          foto_en?: string | null
           hecho?: boolean
           limpieza_id?: string
           punto_id?: string

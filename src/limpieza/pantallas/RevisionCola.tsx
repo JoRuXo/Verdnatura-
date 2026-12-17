@@ -5,8 +5,9 @@ import { Button } from "@/components/ui/button";
 import { usePerfil } from "@/auth/sesion";
 import { colaRevision, esPropia, fechaLarga, lineaCola, nombreFilaCola, type Limpieza } from "../modelo";
 import { useAprobacionesEnEspera, useCola, useEnLinea } from "../useLimpieza";
-import { AvisoError, BandaSinConexion, Cargando, Distintivos, Vacio } from "./comunes";
+import { AvisoError, AvisoSinRed, BandaSinConexion, Cargando, Distintivos, Vacio } from "./comunes";
 import { ESPACIO_DURO } from "./anuncios";
+import { FINAL_SEGURO } from "./zonasSeguras";
 
 // Cola de revisión del jefe (/limpieza/revisar): las enviadas, de la más antigua a la
 // más reciente; las que limpió él, aparte y al final (la cuenta del creador, que también las
@@ -56,17 +57,24 @@ const RevisionCola = () => {
 
   const ahora = new Date();
   const grupos = cola.data ? colaRevision(cola.data, yo, espera) : null;
+  // Sin red y sin nada en memoria, la consulta espera en pausa (mejora 12)
+  const sinRed = !cola.isLoading && cola.isPending;
 
-  // Al llegar: al volver de una revisión, a la fila de ese coche; si no, al título
-  const enfocada = useRef(false);
+  // Al llegar: al volver de una revisión, a la fila de ese coche; si no, al título. Si primero
+  // salió «No hay conexión», otra vez cuando llega la lista, pero solo si el foco se ha perdido
+  // («Volver a probar» ya no está): si sigue en el título, no se mueve.
+  const pantalla = sinRed ? "sin-red" : grupos ? "lista" : null;
+  const enfocada = useRef<string | null>(null);
   useEffect(() => {
-    if (!grupos || enfocada.current) return;
-    enfocada.current = true;
+    const antes = enfocada.current;
+    if (!pantalla || antes === pantalla || antes === "lista") return;
+    enfocada.current = pantalla;
+    if (antes && document.activeElement !== document.body) return;
     const desde = (location.state as VueltaACola)?.desde;
     const fila = desde ? listas.current?.querySelector<HTMLElement>(`[data-limpieza="${desde}"]`) : null;
     if (fila) fila.focus();
-    else if (location.key !== "default") h1.current?.focus();
-  }, [grupos, location.key, location.state]);
+    else if (antes || location.key !== "default") h1.current?.focus();
+  }, [pantalla, location.key, location.state]);
 
   // Una limpieza que llega en tiempo real se anuncia: «Coche 1 enviado. Ya está en la lista.»
   const previas = useRef<Set<string> | null>(null);
@@ -88,6 +96,9 @@ const RevisionCola = () => {
   let contenido: React.ReactNode;
   if (cola.isLoading) {
     contenido = <Cargando />;
+  } else if (sinRed) {
+    // No se dice que no hay nada por revisar ni que ha fallado: al volver la red carga sola
+    contenido = <AvisoSinRed onReintentar={() => void cola.refetch()}>No hay conexión y no se puede abrir la lista. Vuelve a probar cuando vuelva la red.</AvisoSinRed>;
   } else if (!grupos) {
     contenido = (
       <AvisoError accion="Volver a probar" onAccion={() => void cola.refetch()}>
@@ -138,7 +149,7 @@ const RevisionCola = () => {
   return (
     <>
       <BandaSinConexion visible={!enLinea}>Sin conexión. Lo que ves puede no estar al día.</BandaSinConexion>
-      <main className="mx-auto max-w-3xl space-y-5 px-4 py-5 sm:py-6">
+      <main className={`mx-auto max-w-3xl space-y-5 px-4 pt-5 sm:pt-6 ${FINAL_SEGURO}`}>
         <h1 ref={h1} tabIndex={-1} className="text-2xl font-bold focus:outline-none">
           {titulo}
         </h1>

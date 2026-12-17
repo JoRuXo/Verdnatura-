@@ -30,11 +30,12 @@ import {
 import { urlFotoLimpieza } from "../fotos";
 import { avisoArriba, DURACION_FALLO_MS } from "../avisos";
 import { GUARDA_REVISION, useAprobacionesEnEspera, useCola, useEnLinea, useRevisar, useRevision } from "../useLimpieza";
-import { AvisoError, BandaSinConexion, Cargando, Distintivos, EnlaceVolver, FotoBorrada, FotoQueNoCarga } from "./comunes";
+import { AvisoError, AvisoSinRed, BandaSinConexion, Cargando, Distintivos, EnlaceVolver, FotoBorrada, FotoQueNoCarga } from "./comunes";
 import { useEstadoFotos, useFocoEnFoto, type EstadoFoto, type Fotos } from "./useEstadoFotos";
 import { usePieFijo } from "./usePieFijo";
 import { ESPACIO_DURO } from "./anuncios";
 import type { VueltaACola } from "./RevisionCola";
+import { ALTO_DIALOGO, FINAL_SEGURO, TAMANO_VISOR } from "./zonasSeguras";
 
 // Revisión de un coche (/limpieza/revisar/:limpiezaId): fotos grandes, Aprobar (con
 // «Deshacer», D3) y Rechazar con comentario. Tras revisar se pasa sola a la siguiente.
@@ -133,7 +134,7 @@ function Visor({ lista, indice, onIndice, onCerrar, origen, titulo, l, fotos }: 
           e.preventDefault();
           (origen.current?.isConnected ? origen.current : titulo.current)?.focus();
         }}
-        className="flex max-h-[92dvh] w-[calc(100vw-1rem)] max-w-3xl flex-col gap-0 overflow-hidden overscroll-contain rounded-xl p-0 sm:max-h-[88dvh] [&>button:last-child]:right-3 [&>button:last-child]:top-3"
+        className={`flex max-w-3xl flex-col gap-0 overflow-hidden overscroll-contain rounded-xl p-0 [&>button:last-child]:right-3 [&>button:last-child]:top-3 ${TAMANO_VISOR}`}
       >
         <header className="border-b px-5 pb-3 pt-4">
           <DialogTitle className="pr-14 text-xl font-semibold">{foto ? nombrePuntoRevision(foto.punto) : ""}</DialogTitle>
@@ -188,7 +189,7 @@ function DialogoRechazo({ abierto, coche, propia, comentario, onComentario, erro
     // Mientras se guarda no se cierra (ni con Escape): el resultado tiene que verse
     <Dialog open={abierto} onOpenChange={(a) => !a && !guardando && onCerrar()}>
       <DialogContent
-        className="max-h-[90dvh] max-w-md overflow-y-auto"
+        className={`max-w-md overflow-y-auto ${ALTO_DIALOGO}`}
         onCloseAutoFocus={(e) => {
           if (origen.current?.isConnected) {
             e.preventDefault();
@@ -316,13 +317,16 @@ function Revision({ limpiezaId }: { limpiezaId: string }) {
   const esIntencionado = (e: React.MouseEvent) =>
     e.detail <= 1 && botonesDesde.current !== null && Date.now() - botonesDesde.current >= GUARDA_REVISION.ms;
 
-  // Foco en el título al llegar desde otra pantalla (también al pasar sola a la siguiente)
-  const enfocada = useRef(false);
+  // Foco en el título al llegar desde otra pantalla (también al pasar sola a la siguiente). Si
+  // primero salió «No hay conexión», también cuando por fin carga: aquel título ya no está.
+  const pantalla = revision.isLoading ? null : revision.isPending ? "sin-red" : "revision";
+  const enfocada = useRef<string | null>(null);
   useEffect(() => {
-    if (revision.isLoading || enfocada.current) return;
-    enfocada.current = true;
-    if (location.key !== "default") h1.current?.focus();
-  }, [revision.isLoading, location.key]);
+    const antes = enfocada.current;
+    if (!pantalla || antes === pantalla || antes === "revision") return;
+    enfocada.current = pantalla;
+    if (antes ? document.activeElement === document.body : location.key !== "default") h1.current?.focus();
+  }, [pantalla, location.key]);
 
   // Si otro administrador la revisa mientras está abierta, se anuncia
   const estadoPrevio = useRef<string | null>(null);
@@ -420,6 +424,16 @@ function Revision({ limpiezaId }: { limpiezaId: string }) {
         </AvisoError>
       </>
     );
+  } else if (datos === undefined) {
+    // Sin red y sin nada en memoria: no se sabe si existe (mejora 12). Al volver la red carga sola
+    contenido = (
+      <>
+        <h1 ref={h1} tabIndex={-1} className="text-2xl font-bold focus:outline-none">
+          Revisión del coche
+        </h1>
+        <AvisoSinRed onReintentar={() => void revision.refetch()}>No hay conexión y no se puede abrir la revisión. Vuelve a probar cuando vuelva la red.</AvisoSinRed>
+      </>
+    );
   } else if (!l || !datos) {
     contenido = (
       <h1 ref={h1} tabIndex={-1} className="text-lg font-semibold focus:outline-none">
@@ -494,7 +508,7 @@ function Revision({ limpiezaId }: { limpiezaId: string }) {
   return (
     <>
       <BandaSinConexion visible={!enLinea}>Sin conexión. Lo que ves puede no estar al día.</BandaSinConexion>
-      <main className={cn("mx-auto max-w-3xl space-y-5 px-4 py-5 sm:py-6", claseMain)} style={estiloMain}>
+      <main className={cn("mx-auto max-w-3xl space-y-5 px-4 pt-5 sm:pt-6", FINAL_SEGURO, claseMain)} style={estiloMain}>
         <div className="flex items-center justify-between gap-2">
           {volver}
           {posicion && (

@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { onlineManager } from "@tanstack/react-query";
 import { Car, ChevronLeft, CircleAlert, ImageOff, Loader2, WifiOff, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -50,6 +51,25 @@ export function AvisoError({ children, accion, onAccion }: { children: string; a
         </Button>
       )}
     </div>
+  );
+}
+
+/**
+ * Sin red y sin nada en memoria, la consulta espera en pausa: no se sabe si lo pedido existe,
+ * así que no se dice que no existe (mejora 12). Al volver la red, TanStack Query la sigue
+ * sola; «Volver a probar» es por si el navegador no avisó de que volvió.
+ */
+export function AvisoSinRed({ children, onReintentar }: { children: string; onReintentar: () => void }) {
+  return (
+    <AvisoError
+      accion={tx(useIdioma(), "Volver a probar", "Try again")}
+      onAccion={() => {
+        onlineManager.setOnline(navigator.onLine);
+        onReintentar();
+      }}
+    >
+      {children}
+    </AvisoError>
   );
 }
 

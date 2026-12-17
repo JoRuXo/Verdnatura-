@@ -69,7 +69,9 @@ describe("abrir la app sin conexión", () => {
     falso.perfil.mockResolvedValueOnce(SIN_RED);
     abrir();
     await avisar("INITIAL_SESSION", SESION);
-    expect(await sinConexion()).toHaveFocus();
+    // El foco llega en un efecto, un instante después de pintarse el título
+    const titulo = await sinConexion();
+    await waitFor(() => expect(titulo).toHaveFocus());
     expect(screen.queryByText("Tu usuario no tiene acceso")).not.toBeInTheDocument();
     probar();
     expect(await screen.findByText("Dentro: Persona de prueba")).toBeInTheDocument();
